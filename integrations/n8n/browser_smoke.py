@@ -73,16 +73,28 @@ with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
         headers = {"Authorization": "Bearer " + key}
         task = requests.post(url + "/studio/claim", headers=headers).json()
         assert task["canvas"] == {"count": 3, "edges": [[0, 1], [1, 2]]}
+        if os.getenv("STUDIO_MANUAL_N8N") == "1":
+            # Only non-sensitive graph data crosses the manual test boundary.
+            print(
+                "CANVAS",
+                json.dumps({k: task[k] for k in ("id", "task", "canvas")}),
+                flush=True,
+            )
+            answer = json.loads(input())
+            assert answer["id"] == task["id"] and type(answer["acyclic"]) is bool
+            report = {"lease": task["lease"], "acyclic": answer["acyclic"]}
+        else:
+            report = json.loads(
+                subprocess.check_output(
+                    ["node", "integrations/n8n/check.cjs", "--stdin"],
+                    input=json.dumps(task).encode(),
+                )
+            )
         assert (
             requests.post(
                 url + "/studio/jobs/" + task["id"] + "/result",
                 headers=headers,
-                json=json.loads(
-                    subprocess.check_output(
-                        ["node", "integrations/n8n/check.cjs", "--stdin"],
-                        input=json.dumps(task).encode(),
-                    )
-                ),
+                json=report,
             ).status_code
             == 200
         )
