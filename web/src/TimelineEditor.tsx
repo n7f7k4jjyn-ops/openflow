@@ -63,6 +63,51 @@ export default function TimelineEditor({ assets }: TimelineEditorProps) {
     }
   };
 
+  const [archiving, setArchiving] = useState(false);
+  const [notice, setNotice] = useState("");
+  const openFile = useRef<HTMLInputElement>(null);
+  const archive = async (file?: File) => {
+    if (archiving || busy) return;
+    setArchiving(true);
+    setError("");
+    setNotice("");
+    try {
+      const {pack, unpack} = await import("./timelineArchive");
+      if (!file) {
+        const url = URL.createObjectURL(await pack(clips, vertical));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "timeline-" + Date.now() + ".cfs31";
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+        setNotice("Download solicitado. Guarde o arquivo com suas mídias.");
+        return;
+      }
+      const restored = await unpack(file);
+      if (clips.length && !window.confirm("Substituir a edição aberta? Alterações não salvas serão perdidas.")) return;
+      const next = restored.validated.map(({clip,media}) => {
+        if (!media) return clip;
+        const url = URL.createObjectURL(media);
+        return {...clip,url,thumbnail:media.type.startsWith("image/") ? url : undefined};
+      });
+      files.current.forEach(u => URL.revokeObjectURL(u));
+      files.current = new Set(next.flatMap(c => c.url ? [c.url] : []));
+      if (playTimer.current) cancelAnimationFrame(playTimer.current);
+      idCounter.current = next.length;
+      setSelectedClipId(null);
+      setPlayheadPos(0);
+      setIsPlaying(false);
+      setVertical(restored.vertical);
+      setOutput("");
+      setClips(next);
+      setNotice("Timeline recuperada com " + next.length + " clipes.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Não foi possível abrir ou salvar a timeline.");
+    } finally {
+      setArchiving(false);
+    }
+  };
+
   const totalDuration = Math.max(30, ...clips.map(c => c.startTime + c.duration));
   const timelineWidth = totalDuration * PX_PER_SEC;
 
@@ -170,7 +215,7 @@ export default function TimelineEditor({ assets }: TimelineEditorProps) {
           <option>16:9</option><option>9:16</option>
         </select>
         {busy && <button onClick={() => controller.current?.abort()}>Cancelar</button>}
-        <button onClick={render} disabled={busy || clips.filter(c => c.type === "video").length === 0}
+        <button onClick={render} disabled={busy || archiving || clips.filter(c => c.type === "video").length === 0}
           style={{ padding: "8px 16px", borderRadius: 8, border: "none", background: "#c026d3", color: "#fff", fontWeight: 700, fontSize: 13, cursor: "pointer", opacity: clips.filter(c => c.type === "video").length === 0 ? 0.4 : 1 }}>
           {busy ? "Renderizando…" : "Exportar MP4"}
         </button>
@@ -180,6 +225,18 @@ export default function TimelineEditor({ assets }: TimelineEditorProps) {
         {/* Asset pool sidebar */}
         <div style={{ width: 220, borderRight: "1px solid #1e1e22", overflow: "auto", padding: 12 }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: "#6b6b75", textTransform: "uppercase", marginBottom: 8 }}>Video Clips</div>
+          <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+            <button disabled={busy || archiving || !clips.length} onClick={() => void archive()}>Salvar timeline</button>
+            <button disabled={busy || archiving} onClick={() => openFile.current?.click()}>Abrir timeline</button>
+            <input ref={openFile} hidden type="file" accept=".cfs31" onChange={e => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) void archive(file);
+            }}/>
+          </div>
+          <p style={{fontSize:11,lineHeight:1.5,color:"#c7c7ce"}} role="status">
+            {archiving ? "Verificando mídias…" : notice || "O arquivo .cfs31 inclui as mídias. Salve antes de sair."}
+          </p>
           <label style={{display:"block",padding:"10px 0",fontSize:12}}>Importar mídia local
             <input type="file" accept="video/*,audio/*,image/png,image/jpeg,image/webp" style={{maxWidth:"100%"}} onChange={e => {
               const file = e.target.files?.[0];
@@ -191,6 +248,12 @@ export default function TimelineEditor({ assets }: TimelineEditorProps) {
               e.target.value="";
             }}/>
           </label>
+          {!!clips.length && <label style={{fontSize:12}}>Selecionar clipe
+            <select style={{width:"100%",margin:"6px 0 14px"}} value={selectedClipId ?? ""} onChange={e => setSelectedClipId(e.target.value || null)}>
+              <option value="">Escolha uma faixa</option>
+              {clips.map((clip,i) => <option key={clip.id} value={clip.id}>{i+1} · {clip.label}</option>)}
+            </select>
+          </label>}
           {error && <p role="alert">{error}</p>}
           {output && <section><video controls src={output} style={{width:"100%",maxHeight:230}}/><a style={{color:"#e879f9"}} href={output} download="studio.mp4">Baixar MP4</a></section>}
           {/* Manual URL input */}
@@ -265,7 +328,7 @@ export default function TimelineEditor({ assets }: TimelineEditorProps) {
                 </div>
                 <div style={{ position: "relative", width: timelineWidth, minHeight: TRACK_HEIGHT }}>
                   {trackClips.map(clip => (
-                    <div key={clip.id} onClick={() => setSelectedClipId(clip.id)}
+                    <div key={clip.id} title={clip.label} onClick={() => setSelectedClipId(clip.id)}
                       style={{
                         position: "absolute", left: clip.startTime * PX_PER_SEC, width: clip.duration * PX_PER_SEC, top: 6, bottom: 6,
                         background: selectedClipId === clip.id ? colors[track] + "44" : colors[track] + "22",
@@ -273,7 +336,7 @@ export default function TimelineEditor({ assets }: TimelineEditorProps) {
                         borderRadius: 6, padding: "4px 6px", overflow: "hidden", cursor: "pointer", fontSize: 10, color: "#e0e0e5",
                         display: "flex", alignItems: "center", gap: 4,
                       }}>
-                      {clip.type === "video" && clip.url && <video src={clip.url} style={{ width: 36, height: 36, objectFit: "cover", borderRadius: 4, flexShrink: 0 }} muted />}
+                      {clip.type === "video" && clip.duration > 2 && clip.url && <video src={clip.url} style={{ width: 36, height: 36, objectFit: "cover", borderRadius: 4, flexShrink: 0 }} muted />}
                       <div style={{ overflow: "hidden", flex: 1 }}>
                         <div style={{ fontSize: 9, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{clip.label}</div>
                         <div style={{ fontSize: 8, color: "#6b6b75" }}>{clip.duration}s</div>

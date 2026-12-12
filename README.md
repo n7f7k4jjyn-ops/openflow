@@ -1,3 +1,36 @@
+# NOVO Connect Flow Studio 3.1
+
+**Desenvolvimento e homologação privada** · Branch `dev/novo-job-20261212`
+
+Consulte o [checklist mestre](docs/NOVO_CHECKLIST.md) para ver o estado das cinco frentes, os testes e as pendências. A [delimitação do projeto](https://github.com/n7f7k4jjyn-ops/openflow/blob/recovery/novo-studio-evidencias-20261212/docs/recovery/16_SCOPE_BOUNDARIES.md) e os [critérios de aceite](https://github.com/n7f7k4jjyn-ops/openflow/blob/recovery/novo-studio-evidencias-20261212/docs/recovery/13_ACCEPTANCE_CRITERIA.md) ficam na branch de recuperação.
+
+O Studio usa a instalação existente do OpenFlow. A integração da fila foi testada em uma prévia privada. A janela automática do n8n já foi encerrada. A versão de produção permanece separada e a homologação final depende de aprovação humana.
+
+## Onde trabalhar
+
+| Área | Localização | Função |
+|---|---|---|
+| Painel | [App.tsx](web/src/App.tsx) | Login, canvas e estado da última validação do usuário |
+| API | [backend](backend/) | FastAPI, autorização, persistência e [fila SQLite](backend/studio_jobs.py) |
+| Automação | [integração n8n](integrations/n8n/) e [homologação](integrations/staging/) | Processamento determinístico e provas em ambiente isolado |
+| Imagens | [Photopea](web/src/Photopea.tsx) e [galeria](web/src/GalleryView.tsx) | Revisão e aprovação de cópias |
+| Vídeo | [timeline](web/src/TimelineEditor.tsx) e [renderização](web/src/renderTimeline.ts) | Edição e exportação MP4 no navegador |
+
+**Executar tarefa** valida as conexões do canvas. A opção de comprovante grava no Drive privado o código da tarefa e o resultado. O fluxo exige um consumidor autorizado. A exportação de vídeo é local e independente dessa fila.
+
+Para continuar uma edição em outro momento, escolha **Salvar timeline**. O arquivo `.cfs31` contém as mídias e os ajustes sem criptografia. Guarde-o em local privado e use **Abrir timeline** para recuperar a edição. Salve antes de sair. O Studio não envia esse arquivo automaticamente à VPS ou ao Drive.
+
+## Desenvolvimento seguro
+
+Siga a seção de [reprodução dos testes](docs/NOVO_CHECKLIST.md#reprodução-somente-em-ambiente-descartável). Use dados sintéticos, credenciais separadas e acesso privado. Preserve originais, backups e a instalação existente. Mantenha a IA paga desligada. A branch de recuperação guarda a memória do projeto e a `main` preserva a base original. Alterações em produção precisam de autorização específica.
+
+## Referência do OpenFlow
+
+O texto original abaixo registra a origem, a licença e as funções do projeto base. Algumas orientações históricas, inclusive sobre provedores pagos e instalação, não se aplicam a esta branch.
+
+<details>
+<summary>Consultar documentação original do OpenFlow</summary>
+
 <p align="center">
   <img src="docs/assets/logo-placeholder.png" alt="OpenFlow" width="120" />
 </p>
@@ -235,3 +268,5 @@ See [LICENSE](LICENSE) for details.
 <p align="center">
   Built with ❤️ by <a href="https://github.com/nikolateslasagent">nikolateslasagent</a>
 </p>
+
+</details>
