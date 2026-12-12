@@ -1,18 +1,18 @@
-# Decisões consolidadas e divergências
+# Decisões autorizadas por produto
 
-**Investigação:** 12/12/2026; somente leitura do runtime, código GitHub, relatórios e documentos disponibilizados. **Não homologado**. Repositório alvo: `n7f7k4jjyn-ops/openflow`; `main=ae7b217ed93e60b5305c15d40da7c68397e7b406`; `connect-flow-studio-3.1=6a1860437c092aa91bc1e075cb071aa9584f60b7`. Host `/opt/connect-flow-studio`: remoto `ibuildstuffwithai/openflow.git`, `main/ae7b217`, sem alterações locais no `git status --porcelain`; serviço `connect-flow-studio` ativo, HTTP 200 interno frontend/backend e domínio hostingersite. **Esse host ainda é OpenFlow genérico, não o produto Studio recuperado.**
+> [Fronteiras definitivas](16_SCOPE_BOUNDARIES.md). Este log substitui a confusão anterior em documentos de recuperação, sem apagar o histórico Git.
 
-| ID | Decisão | Origem | Estado |
+| ID | Decisão | Produto | Estado |
 |---|---|---|---|
-| D01 | **Novo Studio WebApp** é o alvo, não Studio Local | instrução explícita recente | APROVADA |
-| D02 | Base instalação limpa do OpenFlow; **não restaurar V02** | `CONTINUIDADE_INSTALACAO_LIMPA_STUDIO_ATUALIZADA.md` | APROVADA |
-| D03 | Reutilizar apenas módulos, algoritmos e fluxos prontos úteis após auditoria | usuário | APROVADA |
-| D04 | Preservar PSDs, rostos, logos e arquivos originais | relatórios+usuário | APROVADA |
-| D05 | IA paga desligada; n8n para automação, OpenClaw só com execução real | usuário | APROVADA |
-| D06 | Processamento pesado local; VPS não é worker PSD/video permanente | usuário | APROVADA |
-| D07 | Não publicar nem alterar produção sem autorização específica | usuário | APROVADA |
-| D08 | React/UI existente vs protótipos HTML finais | múltiplas referências visuais | PENDENTE confirmação do artefato exato aprovado |
-| D09 | Escolher persistência PostgreSQL/Redis | existe schema SQL, **sem deployment demonstrado** | NÃO APROVADA |
-| D10 | V02 como arquitetura integral central | recomendação antiga contradiz decisão D02 | REJEITADA |
-| D11 | Transformar em SaaS/comercializar | não há pedido | NÃO AUTORIZADA |
-| D12 | Primeiro relatório de recuperação antes de alterações estruturais | pedido atual | OBRIGATÓRIA |
+| N01 | NOVO WebApp usa instalação limpa OpenFlow existente | NOVO | APROVADA |
+| N02 | Reaproveitar fluxos OpenFlow úteis, sem duplicação | NOVO | APROVADA |
+| N03 | Editor de imagem, editor de vídeo estilo YouTube, cortes/transições/efeitos/legendas | NOVO | APROVADA |
+| N04 | Botão executar tarefa dentro do painel, fila e n8n | NOVO | APROVADA |
+| N05 | Drive, OpenClaw e n8n existentes, com integrações e autorizações próprias | NOVO | APROVADA |
+| N06 | IA paga desligada; trabalho pesado local; sem publicação automática | NOVO | APROVADA |
+| L01 | Cadastro V02→Agenda V07 e troca de fundo | LOCAL CFSL-MESTRE-001 | EXCLUÍDO DO NOVO |
+| L02 | SMART ARTIST LAYOUT, biblioteca de posições, Qwen específico | LOCAL CFSL-MESTRE-001 | EXCLUÍDO DO NOVO |
+| L03 | PSDs de festas, SKY/LAND, B2B, ZIKA Verdant | LOCAL CFSL-MESTRE-001 | EXCLUÍDO DO NOVO |
+| S01 | Serviços Drive/n8n/SnapOtter podem ser aproveitados por cada projeto, sem mesclar configurações, dados e fluxos | AMBOS | ISOLAMENTO OBRIGATÓRIO |
+| U01 | API, fila e persistência técnicas definitivas | NOVO | A VALIDAR |
+| U02 | Reproduzir interface aprovada no runtime instalado | NOVO | A VALIDAR |
