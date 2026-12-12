@@ -58,6 +58,17 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     page.get_by_label("Corte (s)").fill("0.3")
     page.get_by_label("Dissolver").check()
     page.get_by_label("P&B").check()
+    still = root / "red.png"
+    ff("-f", "lavfi", "-i", "color=c=red:s=320x180", "-frames:v", "1", str(still))
+    audio = root / "track.wav"
+    ff("-f", "lavfi", "-i", "sine=frequency=880:d=1.5", str(audio))
+    for file, start, length in [(still, "0.5", "1"), (audio, "0", "1.5")]:
+        page.locator('input[type=file][accept^="video/"]').set_input_files(str(file))
+        page.get_by_text(file.name, exact=True).first.click()
+        page.get_by_label("Start:").fill(start)
+        page.get_by_label("Duration:").fill(length)
+        if file == still:
+            page.get_by_label("Dissolver").check()
     page.get_by_text("Add Caption", exact=False).first.click()
     page.get_by_text("New Caption", exact=True).click()
     page.get_by_label("Duration:").fill("1")
@@ -89,8 +100,30 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
             (v["width"], v["height"]) == dims
             and v["codec_name"] == "h264"
             and a["codec_name"] == "aac"
-            and int(v["nb_frames"]) == 24
+            and int(v["nb_frames"]) == 36
         )
-        print("PASS", fmt, video.stat().st_size)
+        # Prove the still is actually visible after the dissolve, not a black tail.
+        rgb = subprocess.check_output(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-ss",
+                "1.25",
+                "-i",
+                str(video),
+                "-frames:v",
+                "1",
+                "-vf",
+                "crop=10:10:(iw-10)/2:(ih-10)/2,scale=1:1",
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgb24",
+                "-",
+            ]
+        )
+        assert rgb[0] > 200 and max(rgb[1:]) < 35, rgb
+        print("PASS", fmt, video.stat().st_size, list(rgb))
     b.close()
     server.shutdown()

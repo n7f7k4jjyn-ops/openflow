@@ -1,67 +1,42 @@
-# NOVO Studio 3.1 • checklist mestre de desenvolvimento
-12/12/2026 · Base ae7b217, recuperação 0b9f650. Sem deploy ou homologação.
+# NOVO Connect Flow Studio 3.1 • checklist mestre
 
-| Frente | Estado | Evidência e limite |
+12/12/2026 · EM ANDAMENTO · Desenvolvimento em dev/novo-job-20261212. Base ae7b217, recuperação 0b9f650, commits 1b58f11, ddd4c27 e 24ddfeb. A implantação na VPS continua no código de origem. Não publicar nem mesclar.
+
+| Frente | Estado | Entrega e evidência |
 |---|---|---|
-| A | EM ANDAMENTO | Fork e referências conferidos. Site de testes carregou OpenFlow, GET /api/health retornou HTML 404. SSH n8n #34 confirmou serviço systemd, frontend, backend e TypeScript. ESLint 9 falhou por falta de configuração na VPS e passou na branch com o novo arquivo. Proxy, Docker, SHA atual e backups ainda precisam de confirmação. Confirmar o processo que atende 8000 antes de integrar. backend/main.py é candidato pelos contratos de login e projetos. |
-| B | CONCLUÍDO | Dois controles de execução no App usam a validação do canvas em desenvolvimento. Chave literal removida do App e geração individual bloqueada. |
-| B | PENDENTE | Photopea, galeria, cópia de trabalho, aprovação, SnapOtter. Revisar outros caminhos e segredos históricos antes de uso. |
-| C | PENDENTE | FFmpeg fora do Studio codificou e decodificou H.264/AAC 640×360 e 360×640, 24 quadros cada. Timeline, processamento local e exportação real ainda sem integração comprovada. |
-| D | CONCLUÍDO | Homologação manual de topologia. Fluxo RHwBGfvz0enmXvFn inativo. #35 detectou ciclo. #36 devolveu acyclic=true para 8c5f9744cf00470facd5e52fcbca3708 após clique no Chromium e reinício da API. Resultado HTTP 200 e PASS 8c5f9744 no painel local. |
-| D | EM ANDAMENTO | Envio por conector em modo manual comprovado. dispatch.py testado com HTTP simulado. Sem conexão permanente, sem agenda. Drive próprio pendente. |
-| E | CONCLUÍDO | Build, pytest, testes Node e Chromium local com API reiniciada e adaptador Node. Job 4b0ecc74, três nós e duas arestas. |
-| E | PENDENTE | Automação privada contínua, segurança, recuperação completa, estabilidade, mídia, Drive e aceite humano. |
+| A | CONCLUÍDO | SSH manual #38, somente leitura. /opt/connect-flow-studio em main ae7b217, limpo, upstream original. Studio e Caddy ativos pelo systemd. n8n em Docker com rótulo Compose. Porta interna 8000, título OpenFlow API, rotas /health, /projects e /auth/login compatíveis com backend/main.py. /api/health e /studio/jobs ausentes ali. |
+| A | EM ANDAMENTO | Vite reescreve /api apenas em desenvolvimento. Confirmar configuração Caddy, processo do OpenClaw e recuperação de backups. Histórico de backup #11, #8 e #5 bem-sucedido, sem restauração nova. #34 apontou ESLint ausente na VPS. Configuração corrigida na branch. |
+| A | BLOQUEADO | Removidas chaves fixas e geração paga do caminho serverless na branch. JWT_SECRET de pelo menos 32 caracteres obrigatório nos dois backends revisados. Verificar revogação e rotação dos valores históricos pelo proprietário antes de publicar. Nenhuma chave testada ou alterada externamente. |
+| B | CONCLUÍDO | Galeria → prévia → envio opcional ao Photopea → comparação → aprovação. PNG importado manualmente também passa por revisão. Chromium com iframe simulado e imagem sintética, original preservado. |
+| B | BLOQUEADO | Photopea externo não homologado. Certificado recusado pelo Chromium neste ambiente, acesso ao armazenamento do iframe também falhou em teste separado. Não desativar verificação TLS. SnapOtter sem contrato localizado no repositório ou entre os repositórios conectados por nome. |
+| C | CONCLUÍDO | web/media_smoke.py no build. FFmpeg WebAssembly local, corte inicial, P&B, sobreposição com dissolução, PNG, faixa WAV, som do vídeo e legenda. H.264/AAC 1280×720 e 720×1280, 36 quadros cada, decodificação integral e pixel central vermelho [253,0,0] após transição. |
+| C | PENDENTE | Projetos longos, persistência dos clipes após fechar, retomada de renders interrompidos, fila durável de render, revisão visual e auditiva. Limites atuais do navegador de 24 clipes, 180 MB e cinco minutos. O download local é independente do job de validação. |
+| D | CONCLUÍDO | Pasta privada independente na conta scope. Prova sintética de 82 bytes enviada, baixada e comparada byte a byte. SHA-256 9864f7f0160757f553d9ab52d3037cfe4d2af4ab72904a6885c9d0b6e5c3c5f7. |
+| D | CONCLUÍDO | n8n real em modo manual pelo conector. #35 detectou ciclo. #36 e #37 retornaram validação. #39 e #40 criaram arquivos com retorno visual inconclusivo. Corrigidos espera e compartilhamento de stdin no teste. #41 job 48e0befaa8ef48f989638052fd8dd26e comprovou login pela UI, POST 202, reinício, reserva, n8n, Drive, resultado 200 e link no painel com ID idêntico ao arquivo privado. Download conferido. #42 job 7c01523760f94c34806e27015bec9355 sem comprovante, painel atualizado e nenhum arquivo para esse ID. |
+| D | BLOQUEADO | A conexão usada no teste depende do conector manual. Não há credencial httpHeaderAuth disponível no n8n. O webhook de homologação está inativo, sem autenticação e não pode ser exposto. Sem agendamento ou instalação na VPS. |
+| D | PENDENTE | Drive para mídias e originais, verificação de idempotência em falhas após escrita no Drive e contrato de transporte permanente. Só comprovantes de topologia foram gravados pelo fluxo. |
+| E | CONCLUÍDO | 14 testes Python de autenticação, CORS, fila, credenciais, repetição, expiração, isolamento, integridade do resultado e acesso ao comprovante. Build, lint e testes em navegador detalhados acima. |
+| E | PENDENTE | Homologação do ambiente privado conectado, restauração isolada, estabilidade sob carga, revisão das permissões, comparação com interface aprovada e aceite humano. |
 
-Sem delegação. DELEGACAO_AGENTES.md original e anexo de apoio indisponíveis.
-Não usar o projeto Local. Sem modelo pago, publicação ou mudança na VPS.
+## Próximo ponto de integração
 
-## Reproduzir em checkout descartável
+Provisionar somente em homologação uma rota privada autenticada para o fluxo de validação existente, com autorização específica antes de qualquer ativação. Confirmar que chamadas sem credencial são recusadas antes de testar um job válido. Evitar caminhos públicos, tokens no frontend e uso das credenciais de backup como autenticação do webhook. Manter auditorias e backups originais sem edição. O modo --watch do dispatcher existe no código e não foi instalado ou iniciado como serviço.
 
-Python 3.10+, SQLite 3.35+, backend/requirements.txt, pytest, Playwright Python,
-Chromium em /usr/bin/chromium e Node 22+. Liberar 3000 e 8000 no ambiente de teste.
+O Studio em desenvolvimento usa a API pelo mesmo domínio em /api. O proxy Vite remove o prefixo para o backend local. POST /studio/jobs contém contagem, conexões numéricas e preferência de comprovante por usuário, sem mídia, prompts ou tokens de terceiros. GET /studio/jobs/latest mostra a última validação do usuário. A reserva via POST /studio/claim vence em 60 segundos. O consumidor mantém a reserva local, chama o n8n e devolve o resultado a POST /studio/jobs/{id}/result. A API recalcula a topologia antes de aceitar. STUDIO_JOBS=1 habilita as tabelas adicionais no SQLite existente. STUDIO_QUEUE_TOKEN e JWT_SECRET devem ser independentes, aleatórios e exclusivos do ambiente.
+
+## Reprodução somente em ambiente descartável
+
+Python 3.10+, SQLite 3.35+, dependências backend/requirements.txt, pytest, Playwright Python, Chromium em /usr/bin/chromium, FFmpeg e FFprobe, Node 22+. Portas locais 3000 e 8000 livres. Os testes do navegador geram arquivos temporários e bloqueiam tráfego externo por padrão.
 
 ```sh
-(cd web && npm ci && npm run build)
-python -m pytest -q backend/test_studio_jobs.py integrations/n8n/test_dispatch.py
+(cd web && npm ci && npm run lint && npm run build)
+python -m pytest -q backend/test_studio_jobs.py backend/test_studio_security.py integrations/n8n/test_dispatch.py
 node integrations/n8n/check.cjs
 python integrations/n8n/browser_smoke.py
+python web/media_smoke.py
+python web/photopea_smoke.py
 ```
 
-O teste usa usuário temporário, SQLite temporário, token de sessão injetado e
-rede do navegador restrita aos dois endereços locais. Não testa login visual.
-Sem STUDIO_JOBS=1 a API não registra a fila. JWT_SECRET e STUDIO_QUEUE_TOKEN
-devem ser independentes e aleatórios, no mínimo 32 caracteres. Não expor a API.
-Reversão no desenvolvimento por git revert do commit. Não apagar dados.
+O modo STUDIO_MANUAL_N8N=1 imprime CANVAS. Enviar apenas o JSON sintético ao gatilho Receber canvas de teste pelo conector manual. Retornar o JSON do último nó em até 52 segundos. STUDIO_TEST_DRIVE=1 solicita um arquivo real na pasta privada. PHOTOPEA_LIVE=1 requer acesso externo ao editor para teste sintético. Não usar mídia privada em testes. A reprodução local padrão não comprova comunicação externa.
 
-## Contrato em teste
-
-POST /studio/jobs aceita count e edges numéricas com a sessão do Studio.
-GET /studio/jobs/latest retorna a última validação por usuário, não por projeto.
-Há uma tarefa ativa por usuário. Sem consumidor ela continua aguardando.
-O consumidor privado usa Bearer exclusivo, POST /studio/claim e ignora resposta
-nula. Para validate_canvas_v1, executar integrations/n8n/validate.js em Code
-e enviar somente lease e acyclic a POST /studio/jobs/{id}/result em até 60 s.
-Após expiração outra reserva é possível. API confere o resultado independentemente.
-Não enviar token do usuário, URLs, prompts ou mídia. Testar com ID de execução n8n
-e mesmo ID de job no painel antes de aceitar. Esta validação verifica apenas ciclos.
-
-## Continuação de 12/12 • fronteira entre teste manual e automático
-
-O teste STUDIO_MANUAL_N8N=1 python integrations/n8n/browser_smoke.py imprime
-CANVAS depois do clique e do reinício. Em até 60 segundos, encaminhar o JSON
-pelo conector em execução manual POST ao gatilho Receber canvas de teste do
-fluxo RHwBGfvz0enmXvFn. A saída de Validar conexoes com id e acyclic volta
-pela entrada padrão. A reserva e os tokens ficam no computador de teste.
-O fluxo salvo adapta validate.js para ler o corpo e omitir a reserva.
-A execução #36 usou essa ponte. O adaptador local continua como teste padrão.
-
-O próximo passo é confirmar o processo da porta 8000 e o caminho privado do n8n.
-Antes de usar dispatch.py, configurar autenticação Header Auth no gatilho de
-teste com Authorization Bearer separado e confirmar rota privada HTTPS.
-Não ativar o fluxo ou instalar agendamento na VPS. A rotina opcional lê
-STUDIO_QUEUE_TOKEN, STUDIO_N8N_URL e STUDIO_N8N_TOKEN no ambiente do processo
-local e trata uma reserva por chamada. Sem resposta válida, a reserva expira.
-As cinco provas HTTP simuladas cobrem fila vazia, sucesso, ID divergente,
-redirecionamento e tipo incorreto. Nenhuma delas comprova acesso de rede real.
-O build, npm ci, npm run lint, quatro testes da API e teste local 351be8a7
-passaram. Reversão por commit da branch. O rascunho no n8n segue inativo.
+Reversão de desenvolvimento por git revert dos commits específicos na branch isolada. Nenhuma migração na VPS. Os dois rascunhos de diagnóstico e validação permanecem inativos. Não houve delegação a agentes. O arquivo original DELEGACAO_AGENTES.md e o checklist de apoio não estavam disponíveis. Manter o Studio Local e os backups fora desta área de dados.
