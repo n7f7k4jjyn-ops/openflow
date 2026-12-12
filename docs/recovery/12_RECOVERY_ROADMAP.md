@@ -1,7 +1,11 @@
-# Roteiro de recuperação verificável (não é autorização de executar)
+# Checklist de desbloqueio do NOVO Studio
 
-**Investigação:** 12/12/2026; somente leitura do runtime, código GitHub, relatórios e documentos disponibilizados. **Não homologado**. Repositório alvo: `n7f7k4jjyn-ops/openflow`; `main=ae7b217ed93e60b5305c15d40da7c68397e7b406`; `connect-flow-studio-3.1=6a1860437c092aa91bc1e075cb071aa9584f60b7`. Host `/opt/connect-flow-studio`: remoto `ibuildstuffwithai/openflow.git`, `main/ae7b217`, sem alterações locais no `git status --porcelain`; serviço `connect-flow-studio` ativo, HTTP 200 interno frontend/backend e domínio hostingersite. **Esse host ainda é OpenFlow genérico, não o produto Studio recuperado.**
+> [ESCOPO CORRETO — NOVO versus LOCAL](16_SCOPE_BOUNDARIES.md). Não inclui Agenda V07, SMART, cadastro V02, ZIKA ou CFSL.
 
-**F0 Preservação:** branch/documentos sem modificar produção (realizada nesta auditoria). **F1 Ideia:** visão recuperada do histórico, aguarda aceite humano. **F2 Fluxos:** diagramas recuperados; código ainda não equivalente. **F3 Última versão funcional:** relatório histórico 33 testes, mas sem reproduzir; checkpoint operacional completo **não encontrado**. **F4 Bloqueios:** frontend/backend desalinhados, risco de segredo, ESlint; ainda não corrigidos. **F5 Recursos faltantes:** PSD/SnapOtter/SMART/Agenda não integrados. **F6 WebApp:** API/fila/worker local a implementar depois da aprovação. **F7 Equivalência:** casos V07, B2B, feeds/stories e vídeos a executar. **F8 Validação:** parecer técnico/visual pendente. **F9 Pré-publicação:** segurança, recursos, backups remotos e rollback pendentes. **F10 Publicação:** expressamente NÃO autorizada.
+**Concluído e com evidência:** inspeção do fork/base, VPS OpenFlow upstream (n8n SSH execução #33), comparação main vs 3.1 (apenas 3 docs e 1 SQL), diagnóstico vídeo/backend, separação documental dos dois projetos.
 
-**Regra por etapa:** objetivo documentado, arquivos envolvidos, alteração mínima, teste reprodutível, regressão, revisão e checkpoint SHA; rollback por branch isolada. Nenhuma porcentagem fictícia.
+**Pendente e não homologado:** validar interface aprovada, reconciliar backend/autenticação, integrar botão executar e fila n8n persistente, recorte genérico, editor de vídeo e export MP4, Drive por IDs, testes segurança/FFmpeg e aprovação humana.
+
+**Bloqueios:** agente n8n sem modelo/credencial; provider pago proibido. Backend contém segredos hardcoded/fallback JWT. Não resolver restaurando Studio Local.
+
+**Segurança:** manter main, VPS e produção intocados; código futuro em branch isolada com testes e rollback; publicação somente autorizada.
