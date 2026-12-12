@@ -81,3 +81,28 @@ def test_expiry(setup, monkeypatch):
     url = "/studio/jobs/" + old["id"] + "/result"
     report = {"lease": old["lease"], "acyclic": True}
     assert client.post(url, json=report, headers=worker).status_code == 409
+
+
+def test_receipt_is_opt_in_and_private(setup):
+    client, user, other, worker = setup
+    job = client.post(
+        "/studio/jobs",
+        headers=user,
+        json={"count": 1, "edges": [], "saveReceipt": True},
+    ).json()
+    task = client.post("/studio/claim", headers=worker).json()
+    url = "/studio/jobs/" + job["id"] + "/result"
+    result = {"lease": task["lease"], "acyclic": True}
+    for extra in ({}, {"receipt": "https://invalid.example/"}):
+        assert (
+            client.post(url, headers=worker, json={**result, **extra}).status_code
+            == 422
+        )
+    result["receipt"] = "test_receipt_id_123"
+    assert client.post(url, headers=worker, json=result).status_code == 200
+    client = start()
+    assert (
+        client.get("/studio/jobs/latest", headers=user).json()["receipt"]
+        == result["receipt"]
+    )
+    assert client.get("/studio/jobs/latest", headers=other).json() is None

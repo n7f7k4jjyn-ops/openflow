@@ -56,3 +56,19 @@ def test_contract(case):
             with pytest.raises((ValueError, httpx.HTTPStatusError)):
                 dispatch(c, API, HOOK, "q" * 32, "w" * 32)
             assert len(seen) == 2
+
+
+def test_watch_recovers():
+    from dispatch import consume
+
+    events = ["idle", "fail", "fail", "valid", "idle"]
+    waits = []
+
+    def run():
+        state = events.pop(0)
+        if state == "fail":
+            raise httpx.ReadTimeout("timeout")
+        return state
+
+    consume(run, lambda: not events, waits.append)
+    assert waits == [2, 2, 4, 2]

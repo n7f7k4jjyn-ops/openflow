@@ -266,6 +266,7 @@ export function StoryboardView({ falApiKey, onSaveAsset }: {
 
   // Generate image for a scene via fal.ai
   const generateSceneImage = useCallback(async (sceneId: string) => {
+    if (!falApiKey) return;
     if (!activeBoard) return;
     const scene = activeBoard.scenes.find(s => s.id === sceneId);
     if (!scene) return;

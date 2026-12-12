@@ -15,6 +15,7 @@ interface Asset {
 interface GalleryViewProps {
   assets: Asset[];
   onClose: () => void;
+  onEdit: (url: string) => void;
   onUseAsInput: (url: string) => void;
 }
 
@@ -27,7 +28,7 @@ function setRating(url: string, rating: number) {
   localStorage.setItem("openflow_ratings", JSON.stringify(r));
 }
 
-export function GalleryView({ assets, onClose, onUseAsInput }: GalleryViewProps) {
+export function GalleryView({ assets, onClose, onUseAsInput, onEdit }: GalleryViewProps) {
   const [filterModel, setFilterModel] = useState<string>("all");
   const [sortBy, setSortBy] = useState<"date" | "rating">("date");
   const [ratings, setRatings] = useState(getRatings);
@@ -82,6 +83,14 @@ export function GalleryView({ assets, onClose, onUseAsInput }: GalleryViewProps)
       {/* Header */}
       <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 20px", background: "#fff", borderBottom: "1px solid #e8e8eb" }}>
         <span style={{ fontSize: 16, fontWeight: 700, color: "#1a1a1a" }}>🖼️ Gallery</span>
+        <label>Importar para Photopea <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          if (file.size > 32*1024**2) { window.alert("Limite de 32 MB"); return; }
+          const reader = new FileReader();
+          reader.onload = () => onEdit(String(reader.result));
+          reader.readAsDataURL(file);
+        }}/></label>
         <select value={filterModel} onChange={e => setFilterModel(e.target.value)}
           style={{ padding: "6px 10px", borderRadius: 8, border: "1px solid #e8e8eb", fontSize: 12, background: "#f5f5f7" }}>
           {models.map(m => <option key={m} value={m}>{m === "all" ? "All Models" : m}</option>)}
@@ -141,6 +150,7 @@ export function GalleryView({ assets, onClose, onUseAsInput }: GalleryViewProps)
             )}
             <div style={{ textAlign: "center", marginTop: 12, display: "flex", gap: 12, justifyContent: "center", alignItems: "center" }}>
               <Stars url={filtered[lightboxIdx].url} />
+              {filtered[lightboxIdx].type === "image" && <button onClick={() => onEdit(filtered[lightboxIdx].url)}>Editar no Photopea</button>}
               <span style={{ color: "#9ca3af", fontSize: 12 }}>{filtered[lightboxIdx].model}</span>
               <button onClick={() => { onUseAsInput(filtered[lightboxIdx].url); onClose(); }}
                 style={{ padding: "6px 14px", background: "#c026d3", color: "#fff", border: "none", borderRadius: 8, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>Use as Input</button>

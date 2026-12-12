@@ -23,7 +23,9 @@ engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
-JWT_SECRET = os.environ.get("JWT_SECRET", "openflow-dev-secret-change-me")
+JWT_SECRET = os.getenv("JWT_SECRET", "")
+if len(JWT_SECRET) < 32:
+    raise RuntimeError("JWT_SECRET must be configured before opening the API")
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRY_HOURS = 72
 
@@ -71,7 +73,7 @@ app = FastAPI(title="OpenFlow API", version="0.1.0")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"] if os.getenv("STUDIO_JOBS") == "1" else ["*"],
+    allow_origins=["http://localhost:3000"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -273,8 +275,6 @@ def health():
 
 # Opt-in only. Never enable a queue with the development JWT fallback.
 if os.getenv("STUDIO_JOBS") == "1":
-    if len(os.getenv("JWT_SECRET", "")) < 32:
-        raise RuntimeError("Set an independent JWT_SECRET before enabling jobs")
     if __package__:
         from .studio_jobs import register
     else:

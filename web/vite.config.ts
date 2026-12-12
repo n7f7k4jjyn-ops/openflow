@@ -6,7 +6,10 @@ export default defineConfig({
   server: {
     port: 3000,
     proxy: {
-      "/api": "http://localhost:8000",
+      "/api": {
+        target: "http://127.0.0.1:8000",
+        rewrite: path => path.replace(/^\/api(?=\/)/, ""),
+      },
       "/ws": { target: "ws://localhost:8000", ws: true },
     },
   },

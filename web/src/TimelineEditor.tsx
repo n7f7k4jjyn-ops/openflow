@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 
 // ---- Types ----
 export interface TimelineClip {
@@ -8,20 +8,24 @@ export interface TimelineClip {
   label: string;
   startTime: number; // seconds on timeline
   duration: number;  // seconds
+  offset?: number;
+  fade?: boolean;
+  mono?: boolean;
+  muted?: boolean;
   thumbnail?: string;
   text?: string;     // for captions
 }
 
 interface TimelineEditorProps {
   assets: { url: string; type: string; model: string; prompt: string }[];
-  onExportVideo: (clips: TimelineClip[]) => void;
+
 }
 
 const TRACK_HEIGHT = 64;
 const PX_PER_SEC = 40;
 const TRACKS = ["Video", "Audio", "Captions"] as const;
 
-export default function TimelineEditor({ assets, onExportVideo }: TimelineEditorProps) {
+export default function TimelineEditor({ assets }: TimelineEditorProps) {
   const [clips, setClips] = useState<TimelineClip[]>([]);
   const [playheadPos, setPlayheadPos] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -29,6 +33,35 @@ export default function TimelineEditor({ assets, onExportVideo }: TimelineEditor
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
   const playTimer = useRef<number | null>(null);
   const idCounter = useRef(0);
+
+  const [vertical, setVertical] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [output, setOutput] = useState("");
+  const files = useRef(new Set<string>());
+  const controller = useRef<AbortController>();
+  useEffect(() => () => {
+    controller.current?.abort();
+    files.current.forEach(u => URL.revokeObjectURL(u));
+    if (playTimer.current) cancelAnimationFrame(playTimer.current);
+  }, []);
+  useEffect(() => () => { if (output) URL.revokeObjectURL(output); }, [output]);
+  const render = async () => {
+    const run = new AbortController();
+    controller.current = run;
+    setBusy(true);
+    setOutput("");
+    setError("");
+    try {
+      const { renderTimeline } = await import("./renderTimeline");
+      const data = await renderTimeline(clips, vertical, run.signal);
+      if (!run.signal.aborted) setOutput(URL.createObjectURL(data));
+    } catch (e) {
+      if (!run.signal.aborted) setError(e instanceof Error ? e.message : "Erro de exportação");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const totalDuration = Math.max(30, ...clips.map(c => c.startTime + c.duration));
   const timelineWidth = totalDuration * PX_PER_SEC;
@@ -133,9 +166,13 @@ export default function TimelineEditor({ assets, onExportVideo }: TimelineEditor
         <button onClick={addCaptionClip} style={{ padding: "8px 14px", borderRadius: 8, border: "1px solid #2a2a30", background: "#141416", color: "#9ca3af", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
           💬 Add Caption
         </button>
-        <button onClick={() => onExportVideo(clips.filter(c => c.type === "video"))} disabled={clips.filter(c => c.type === "video").length === 0}
+        <select aria-label="Formato MP4" value={vertical ? "9:16" : "16:9"} onChange={e => setVertical(e.target.value === "9:16")}>
+          <option>16:9</option><option>9:16</option>
+        </select>
+        {busy && <button onClick={() => controller.current?.abort()}>Cancelar</button>}
+        <button onClick={render} disabled={busy || clips.filter(c => c.type === "video").length === 0}
           style={{ padding: "8px 16px", borderRadius: 8, border: "none", background: "#c026d3", color: "#fff", fontWeight: 700, fontSize: 13, cursor: "pointer", opacity: clips.filter(c => c.type === "video").length === 0 ? 0.4 : 1 }}>
-          🎬 Export Video
+          {busy ? "Renderizando…" : "Exportar MP4"}
         </button>
       </div>
 
@@ -143,6 +180,19 @@ export default function TimelineEditor({ assets, onExportVideo }: TimelineEditor
         {/* Asset pool sidebar */}
         <div style={{ width: 220, borderRight: "1px solid #1e1e22", overflow: "auto", padding: 12 }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: "#6b6b75", textTransform: "uppercase", marginBottom: 8 }}>Video Clips</div>
+          <label style={{display:"block",padding:"10px 0",fontSize:12}}>Importar mídia local
+            <input type="file" accept="video/*,audio/*,image/png,image/jpeg,image/webp" style={{maxWidth:"100%"}} onChange={e => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              const url = URL.createObjectURL(file);
+              files.current.add(url);
+              const type = file.type.split("/")[0];
+              addClipFromAsset({url, type, prompt:file.name}, type==="audio" ? "Audio" : "Video");
+              e.target.value="";
+            }}/>
+          </label>
+          {error && <p role="alert">{error}</p>}
+          {output && <section><video controls src={output} style={{width:"100%",maxHeight:230}}/><a style={{color:"#e879f9"}} href={output} download="studio.mp4">Baixar MP4</a></section>}
           {/* Manual URL input */}
           <div style={{ marginBottom: 10 }}>
             <input value={manualUrl} onChange={e => setManualUrl(e.target.value)} placeholder="Paste video/image URL..."
@@ -261,6 +311,9 @@ export default function TimelineEditor({ assets, onExportVideo }: TimelineEditor
               <input type="number" value={clip.duration} step={0.5} min={0.5} onChange={e => setClips(prev => prev.map(c => c.id === selectedClipId ? { ...c, duration: Number(e.target.value) } : c))}
                 style={{ width: 60, marginLeft: 4, padding: "4px 6px", borderRadius: 6, border: "1px solid #2a2a30", background: "#141416", color: "#e0e0e5", fontSize: 11 }} />
             </label>
+            {clip.type !== "caption" && <label>Corte (s) <input type="number" min={0} step={0.1} value={clip.offset ?? 0} style={{width:60}} onChange={e => setClips(prev => prev.map(c => c.id === clip.id ? {...c, offset:Number(e.target.value)} : c))}/></label>}
+            {clip.type === "video" && (["fade","mono","muted"] as const).map((key,i) =>
+              <label key={key}><input type="checkbox" checked={!!clip[key]} onChange={() => setClips(prev => prev.map(c => c.id===clip.id ? {...c,[key]:!c[key]} : c))}/>{["Dissolver","P&B","Sem som"][i]}</label>)}
             {clip.type === "caption" && (
               <input value={clip.text || ""} onChange={e => updateClipText(selectedClipId, e.target.value)} placeholder="Caption text..."
                 style={{ flex: 1, padding: "6px 10px", borderRadius: 6, border: "1px solid #2a2a30", background: "#141416", color: "#e0e0e5", fontSize: 12 }} />

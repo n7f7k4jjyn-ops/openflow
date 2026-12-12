@@ -29,7 +29,7 @@ import { saveTrainingRecord, getTrainingDataCount, exportTrainingData, getTraini
 import { useToast } from "./Toast";
 import { GalleryView } from "./GalleryView";
 import { shouldShowTutorial } from "./TutorialOverlay";
-import { ImageEditor } from "./ImageEditor";
+import { Photopea } from "./Photopea";
 import { VideoPreview } from "./VideoPreview";
 import { saveVersion, VersionDropdown } from "./VersionHistory";
 import { InteractiveOnboarding } from "./InteractiveOnboarding";
@@ -649,6 +649,7 @@ async function runFalGeneration(
   inputs: Record<string, unknown>,
   apiKey: string,
 ): Promise<{ url?: string; error?: string }> {
+  if (paidProvidersDisabled()) return { error: "IA paga desativada" };
   const falModel = FAL_MODELS[modelKey] || FAL_MODELS["flux-dev"];
   try {
     const isVideo = falModel.includes("video") || falModel.includes("wan") || falModel.includes("kling") || falModel.includes("minimax") || falModel.includes("hunyuan") || falModel.includes("luma") || falModel.includes("ltx") || falModel.includes("grok-imagine-video") || falModel.includes("cogvideo") || falModel.includes("mochi");
@@ -1355,7 +1356,7 @@ export default function App() {
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
 
-  const [falApiKey, setFalApiKey] = useState("");
+  const falApiKey = "";
   const [assets, setAssets] = useState<Asset[]>(() => getAssets());
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem("openflow_dark") === "true");
 
@@ -1720,7 +1721,7 @@ export default function App() {
 
   // Batch processing
   const runBatch = useCallback(async (prompts: string[], model: string) => {
-    if (!falApiKey) { addToast("Set your fal.ai API key first!", "error"); return; }
+    if (!falApiKey) { addToast("IA paga desativada.", "error"); return; }
     setBatchRunning(true);
     const jobs: Array<{ index: number; prompt: string; status: "pending" | "running" | "done" | "error"; result?: string; error?: string }> = prompts.map((p, i) => ({ index: i, prompt: p, status: "pending" }));
     setBatchJobs([...jobs]);
@@ -2012,18 +2013,22 @@ export default function App() {
   const [authToken, setAuthToken] = useState(() => localStorage.getItem("openflow_token") || "");
   const [authEmail, setAuthEmail] = useState("");
   const [authPass, setAuthPass] = useState("");
-  const BACKEND_URL = window.location.hostname === "localhost" ? "http://localhost:8000" : "/api";
+  const BACKEND_URL = "/api";
   const apiHeaders = () => ({ "Content-Type": "application/json", "Authorization": `Bearer ${authToken}` });
 
+  const [saveReceipt, setSaveReceipt] = useState(false);
+  const [receipt, setReceipt] = useState("");
   const [jobStatus, setJobStatus] = useState("");
   const [isRunning, setIsRunning] = useState(false);
   const [refreshJobs, setRefreshJobs] = useState(0);
   useEffect(() => {
     setJobStatus("");
+    setReceipt("");
     setIsRunning(false);
     if (!authToken) return;
     let stopped = false;
     let timer: number;
+    let failures = 0;
     async function readJob() {
       try {
         const response = await fetch(BACKEND_URL + "/studio/jobs/latest", {
@@ -2031,6 +2036,7 @@ export default function App() {
         });
         if (!response.ok) throw Error();
         const job = await response.json();
+        failures = 0;
         if (stopped || !job) return;
         const labels: Record<string, string> = {
           queued: "Na fila · aguardando processamento",
@@ -2039,12 +2045,18 @@ export default function App() {
           cycle: "Ciclo detectado nas conexões"
         };
         if (!Object.hasOwn(labels, job.state) || typeof job.id !== "string") throw Error();
+        if (typeof job.receipt === "string" && /^[A-Za-z0-9_-]{10,128}$/.test(job.receipt)) setReceipt(job.receipt);
         setJobStatus("Validação " + job.id.slice(0, 8) + " · " + labels[job.state]);
         const pending = ["queued", "running"].includes(job.state);
         setIsRunning(pending);
         if (pending) timer = window.setTimeout(readJob, 2500);
       } catch {
         if (!stopped) {
+          if (++failures <= 3) {
+            setJobStatus("Reconectando à fila…");
+            timer = window.setTimeout(readJob, 1500 * failures);
+            return;
+          }
           setJobStatus("Não foi possível consultar a fila. Verifique a sessão e a API.");
           setIsRunning(false);
         }
@@ -2062,7 +2074,7 @@ export default function App() {
     try {
       const response = await fetch(BACKEND_URL + "/studio/jobs", {
         method: "POST", headers: apiHeaders(), signal: AbortSignal.timeout(10000),
-        body: JSON.stringify({count: nodes.length, edges: edges.map(e =>
+        body: JSON.stringify({saveReceipt, count: nodes.length, edges: edges.map(e =>
           [indices.get(e.source), indices.get(e.target)])})
       });
       if (response.status !== 202 && response.status !== 409) throw Error();
@@ -2451,19 +2463,7 @@ export default function App() {
           ) : activePanel === "settings" ? (
             <div style={{ padding: 20, overflow: "auto" }}>
               <div style={{ fontSize: 13, fontWeight: 600, color: "#1a1a1a", marginBottom: 16 }}>Settings</div>
-
-              <div style={{ fontSize: 10, fontWeight: 600, color: "#9ca3af", textTransform: "uppercase", letterSpacing: "0.8px", marginBottom: 6 }}>API Keys</div>
-              <div style={{ fontSize: 10, color: "#6b7280", marginBottom: 4 }}>fal.ai (required)</div>
-              <input type="password" value={falApiKey} onChange={(e) => { setFalApiKey(e.target.value); localStorage.setItem("openflow_fal_key", e.target.value); }} onKeyDown={stopKeys}
-                placeholder="fal-xxxxxxxx" style={{ width: "100%", background: "#f5f5f7", border: "none", borderRadius: 8, color: "#1a1a1a", fontSize: 12, padding: "8px 12px", outline: "none", boxSizing: "border-box", marginBottom: 6 }} />
-              <div style={{ fontSize: 10, color: "#6b7280", marginBottom: 4 }}>OpenAI (optional)</div>
-              <input type="password" value={localStorage.getItem("openflow_openai_key") || ""} onChange={(e) => localStorage.setItem("openflow_openai_key", e.target.value)} onKeyDown={stopKeys}
-                placeholder="sk-..." style={{ width: "100%", background: "#f5f5f7", border: "none", borderRadius: 8, color: "#1a1a1a", fontSize: 12, padding: "8px 12px", outline: "none", boxSizing: "border-box", marginBottom: 6 }} />
-              <div style={{ fontSize: 10, color: "#6b7280", marginBottom: 4 }}>Replicate (optional)</div>
-              <input type="password" value={localStorage.getItem("openflow_replicate_key") || ""} onChange={(e) => localStorage.setItem("openflow_replicate_key", e.target.value)} onKeyDown={stopKeys}
-                placeholder="r8_..." style={{ width: "100%", background: "#f5f5f7", border: "none", borderRadius: 8, color: "#1a1a1a", fontSize: 12, padding: "8px 12px", outline: "none", boxSizing: "border-box" }} />
-              <div style={{ fontSize: 10, color: "#9ca3af", marginTop: 6, marginBottom: 16 }}>Get keys at <a href="https://fal.ai/dashboard/keys" target="_blank" rel="noopener" style={{ color: "#1a1a1a", fontWeight: 600, textDecoration: "none" }}>fal.ai</a></div>
-
+              <p>IA paga desativada. A validação do canvas e a exportação local não usam chaves de IA.</p>
               <div style={{ fontSize: 10, fontWeight: 600, color: "#9ca3af", textTransform: "uppercase", letterSpacing: "0.8px", marginBottom: 6 }}>Generation Defaults</div>
               <div style={{ fontSize: 10, color: "#6b7280", marginBottom: 4 }}>Default image size</div>
               <select value={localStorage.getItem("openflow_default_size") || "1024"} onChange={(e) => localStorage.setItem("openflow_default_size", e.target.value)}
@@ -2578,7 +2578,7 @@ export default function App() {
             onClose={(i) => wsTabs.closeWorkspace(i)}
             onRename={(i, name) => wsTabs.renameWorkspace(i, name)}
           />
-          {jobStatus && <div role="status" style={{padding: 10, color: "white", background: "#242430"}}>{jobStatus}</div>}
+          {jobStatus && <div role="status" style={{padding: 10, color: "white", background: "#242430"}}>{jobStatus} {receipt && <a style={{color:"#e879f9"}} target="_blank" rel="noopener noreferrer" href={"https://drive.google.com/file/d/" + receipt + "/view"}>Ver comprovante no Drive</a>}</div>}
 
           {/* Top bar with view tabs */}
           <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 16px", background: "#0e0e10", borderBottom: "1px solid #1e1e22", flexShrink: 0 }}>
@@ -2713,27 +2713,17 @@ export default function App() {
                 </div>
               )}
             </div>
+            <label style={{fontSize:12,color:"#eee"}} title="Somente o código e o resultado da validação"><input disabled={isRunning} type="checkbox" checked={saveReceipt} onChange={e => setSaveReceipt(e.target.checked)}/> Comprovante no Drive</label>
             <button onClick={handleRun} disabled={isRunning || nodes.length === 0} title="Validar conexões do canvas"
               style={{ display: "flex", alignItems: "center", gap: 6, padding: "8px 16px", borderRadius: 8, border: "none", background: isRunning ? "#2a2a30" : "#c026d3", color: isRunning ? "#6b6b75" : "#fff", fontSize: 12, fontWeight: 700, cursor: isRunning ? "not-allowed" : "pointer" }}>
               {isRunning ? "Aguardando validação" : "Executar tarefa"}
             </button>
           </div>
 
-          {currentView === "timeline" ? (
-            <TimelineEditor assets={assets} onExportVideo={(clips) => {
-              if (clips.length === 0) return;
-              // MVP: open all video URLs in sequence / generate download links
-              const urls = clips.filter(c => c.url).map(c => c.url!);
-              const win = window.open("", "_blank");
-              if (win) {
-                win.document.write("<html><head><title>Export Preview</title><style>body{background:#000;color:#fff;font-family:sans-serif;padding:20px}video{max-width:100%;margin:10px 0;border-radius:8px}</style></head><body><h2>🎬 Exported Video Sequence</h2>");
-                urls.forEach((u, i) => win.document.write(`<div><h3>Clip ${i + 1}</h3><video src="${u}" controls autoplay ${i > 0 ? "" : ""}></video><br><a href="${u}" download style="color:#c026d3">Download Clip ${i + 1}</a></div>`));
-                win.document.write("</body></html>");
-                win.document.close();
-              }
-              addToast(`Exported ${urls.length} clips`, "success");
-            }} />
-          ) : currentView === "storyboard" ? (
+          <div style={{display:currentView === "timeline" ? "flex" : "none",flex:1,minHeight:0}}>
+            <TimelineEditor assets={assets} />
+          </div>
+          {currentView === "timeline" ? null : currentView === "storyboard" ? (
             <StoryboardView
               falApiKey={falApiKey}
               onSaveAsset={(asset) => { setAssets(prev => [asset, ...prev]); }}
@@ -2894,15 +2884,20 @@ export default function App() {
       <BatchResultsGrid jobs={batchJobs} />
       {/* Full-size preview modal — Image Editor or Video Preview */}
       {previewModal && previewModal.type === "image" && (
-        <ImageEditor
-          imageUrl={previewModal.url}
-          onClose={() => setPreviewModal(null)}
-          onUseAsInput={(dataUrl) => {
-            const def = NODE_DEFS.find(d => d.id === "image.input");
-            if (def) { addNodeWithHandler(def, { image_url: dataUrl }); setCurrentView("canvas"); addToast("Added edited image as Input node!", "success"); }
+        <Photopea imageUrl={previewModal.url} onClose={() => setPreviewModal(null)}
+          onApprove={url => {
+            const asset: Asset = {url, type:"image", prompt:"Cópia aprovada", model:"Photopea", timestamp:Date.now()};
+            try {
+              if (getAssets().length >= 200) throw Error();
+              saveAsset(asset);
+              addToast("Cópia salva na galeria.", "success");
+            } catch {
+              addToast("Sem espaço local. Baixe a cópia antes de sair.", "error");
+            }
+            setAssets(prev => [asset, ...prev]);
             setPreviewModal(null);
-          }}
-        />
+            setShowGallery(true);
+          }}/>
       )}
       {previewModal && previewModal.type === "video" && (
         <VideoPreview
@@ -2911,7 +2906,7 @@ export default function App() {
         />
       )}
       {showGallery && (
-        <GalleryView assets={assets} onClose={() => setShowGallery(false)} onUseAsInput={(url) => {
+        <GalleryView onEdit={url => { setShowGallery(false); setPreviewModal({url,type:"image"}); }} assets={assets} onClose={() => setShowGallery(false)} onUseAsInput={(url) => {
           const def = NODE_DEFS.find(d => d.id === "image.input");
           if (def) { addNodeWithHandler(def, { image_url: url }); setCurrentView("canvas"); addToast("Added as Image Input node!", "success"); }
         }} />

@@ -1,5 +1,5 @@
 import json
-import os, subprocess, tempfile, time, secrets, httpx as requests, threading, http.server, functools
+import os, subprocess, tempfile, time, secrets, httpx as requests
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -7,18 +7,25 @@ root = Path.cwd()
 key = secrets.token_hex(32)
 url = "http://localhost:8000"
 with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
-    server = http.server.ThreadingHTTPServer(
-        ("127.0.0.1", 3000),
-        functools.partial(
-            http.server.SimpleHTTPRequestHandler, directory=root / "web/dist"
-        ),
+    server = subprocess.Popen(
+        [
+            "node_modules/.bin/vite",
+            "preview",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "3000",
+            "--strictPort",
+        ],
+        cwd=root / "web",
+        stdin=subprocess.DEVNULL,
     )
-    threading.Thread(target=server.serve_forever, daemon=True).start()
 
     def start():
         proc = subprocess.Popen(
             ["python", "-m", "uvicorn", "main:app", "--port", "8000"],
             cwd=d,
+            stdin=subprocess.DEVNULL,
             env=dict(
                 os.environ,
                 STUDIO_JOBS="1",
@@ -36,10 +43,14 @@ with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
     secret = secrets.token_hex(32)
     proc = start()
     try:
-        token = requests.post(
-            url + "/auth/signup",
-            json=dict(email="test@invalid.local", password=secrets.token_hex()),
-        ).json()["token"]
+        password = secrets.token_hex()
+        assert (
+            requests.post(
+                url + "/auth/signup",
+                json=dict(email="test@invalid.local", password=password),
+            ).status_code
+            == 200
+        )
         b = p.chromium.launch(
             executable_path="/usr/bin/chromium", args=["--no-sandbox"]
         )
@@ -49,19 +60,31 @@ with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
             "**/*",
             lambda r: (
                 r.continue_()
-                if r.request.url.startswith(
-                    ("http://localhost:3000/", "http://localhost:8000/")
-                )
+                if r.request.url.startswith("http://127.0.0.1:3000/")
                 else r.abort()
             ),
         )
-        page.add_init_script("localStorage.setItem('openflow_token','" + token + "')")
-        page.goto("http://localhost:3000/")
+        assert server.poll() is None
+        page.goto("http://127.0.0.1:3000/")
         page.wait_for_timeout(450)
         page.get_by_text("Get started", exact=True).first.click()
         page.get_by_text("Skip", exact=True).click()
         page.get_by_text("Product Photo", exact=True).first.click()
-        page.get_by_text("Executar tarefa", exact=True).click()
+        page.get_by_title("Projects", exact=True).click()
+        page.get_by_placeholder("Email", exact=True).fill("test@invalid.local")
+        page.get_by_placeholder("Password", exact=True).fill(password)
+        with page.expect_response("**/api/auth/login") as login:
+            page.get_by_text("Login", exact=True).click()
+        assert login.value.status == 200
+        page.get_by_placeholder("Project name", exact=True).wait_for()
+        page.get_by_title("Projects", exact=True).click()
+        receipt = os.getenv("STUDIO_TEST_DRIVE") == "1"
+        if receipt:
+            page.get_by_label("Comprovante no Drive").check()
+        with page.expect_response("**/api/studio/jobs") as submission:
+            page.get_by_text("Executar tarefa", exact=True).click()
+        assert submission.value.status == 202
+        submitted = submission.value.json()["id"]
         page.get_by_text("Na fila", exact=False).first.wait_for()
         proc.terminate()
         proc.wait()
@@ -70,37 +93,55 @@ with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
         page.get_by_text("Get started", exact=True).first.click()
         page.get_by_text("Product Photo", exact=True).first.click()
         page.get_by_text("Na fila", exact=False).first.wait_for()
-        headers = {"Authorization": "Bearer " + key}
-        task = requests.post(url + "/studio/claim", headers=headers).json()
-        assert task["canvas"] == {"count": 3, "edges": [[0, 1], [1, 2]]}
-        if os.getenv("STUDIO_MANUAL_N8N") == "1":
-            # Only non-sensitive graph data crosses the manual test boundary.
-            print(
-                "CANVAS",
-                json.dumps({k: task[k] for k in ("id", "task", "canvas")}),
-                flush=True,
-            )
-            answer = json.loads(input())
-            assert answer["id"] == task["id"] and type(answer["acyclic"]) is bool
-            report = {"lease": task["lease"], "acyclic": answer["acyclic"]}
-        else:
-            report = json.loads(
+        from dispatch import process_one
+
+        seen = []
+        records = []
+
+        def send(payload):
+            assert payload["canvas"] == {"count": 3, "edges": [[0, 1], [1, 2]]}
+            assert payload["id"] == submitted
+            assert payload.get("saveReceipt", False) == receipt
+            seen.append(payload["id"])
+            if os.getenv("STUDIO_MANUAL_N8N") == "1":
+                print("CANVAS", json.dumps(payload), flush=True)
+                # Keep Playwright's routing loop alive during the external round trip.
+                import select
+                import sys
+
+                deadline = time.monotonic() + 52
+                while not select.select([sys.stdin], [], [], 0)[0]:
+                    assert time.monotonic() < deadline, "Connector timeout"
+                    page.wait_for_timeout(100)
+                answer = json.loads(input())
+                records.append(answer)
+                return answer
+            result = json.loads(
                 subprocess.check_output(
                     ["node", "integrations/n8n/check.cjs", "--stdin"],
-                    input=json.dumps(task).encode(),
+                    input=json.dumps({**payload, "lease": "0" * 32}).encode(),
                 )
             )
-        assert (
-            requests.post(
-                url + "/studio/jobs/" + task["id"] + "/result",
-                headers=headers,
-                json=report,
-            ).status_code
-            == 200
-        )
+            return {"id": payload["id"], "acyclic": result["acyclic"]}
+
+        with requests.Client(trust_env=False) as client:
+            assert process_one(client, url, key, send) == "valid"
+        assert len(seen) == 1
+        page.set_default_timeout(12000)
         page.get_by_text("Conexões válidas", exact=False).first.wait_for()
-        assert task["id"][:8] in page.locator("body").inner_text()
-        print("PASS", task["id"][:8])
+        assert seen[0][:8] in page.locator("body").inner_text()
+        if receipt:
+            link = page.get_by_text("Ver comprovante no Drive", exact=True)
+            assert (
+                link.get_attribute("href")
+                == "https://drive.google.com/file/d/" + records[0]["receipt"] + "/view"
+            )
+            assert link.get_attribute("href").startswith(
+                "https://drive.google.com/file/d/"
+            )
+        print("PASS", seen[0][:8])
     finally:
+        server.terminate()
+        server.wait()
         proc.terminate()
         proc.wait()

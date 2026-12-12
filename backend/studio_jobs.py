@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 
 class Canvas(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    saveReceipt: bool = Field(default=False, strict=True)
     count: StrictInt = Field(ge=1, le=500)
     edges: list[tuple[StrictInt, StrictInt]] = Field(max_length=2000)
 
@@ -35,6 +36,7 @@ class Report(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     lease: str = Field(min_length=32, max_length=32)
     acyclic: bool
+    receipt: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]{10,128}$")
 
 
 def register(app, base, engine, get_db, current_user, jwt_secret):
@@ -49,7 +51,13 @@ def register(app, base, engine, get_db, current_user, jwt_secret):
         expires = Column(Integer, default=0)
         lease = Column(String)
 
+    class Receipt(base):
+        __tablename__ = "studio_job_receipts"
+        job_id = Column(String, ForeignKey("studio_canvas_jobs.id"), primary_key=True)
+        file_id = Column(String, unique=True, nullable=False)
+
     Job.__table__.create(engine, checkfirst=True)
+    Receipt.__table__.create(engine, checkfirst=True)
 
     def worker(authorization: str = Header("")):
         key = os.getenv("STUDIO_QUEUE_TOKEN", "")
@@ -68,7 +76,11 @@ def register(app, base, engine, get_db, current_user, jwt_secret):
     @app.post("/studio/jobs", status_code=202)
     def submit(canvas: Canvas, user=Depends(current_user), db=Depends(get_db)):
         canvas.valid()  # Reject dangling edges before queuing. Cycles are valid test inputs.
-        job = Job(owner=user.id, active_owner=user.id, canvas=canvas.model_dump_json())
+        job = Job(
+            owner=user.id,
+            active_owner=user.id,
+            canvas=canvas.model_dump_json(exclude_defaults=True),
+        )
         db.add(job)
         try:
             db.commit()
@@ -82,7 +94,10 @@ def register(app, base, engine, get_db, current_user, jwt_secret):
         job = (
             db.query(Job).filter_by(owner=user.id).order_by(Job.created.desc()).first()
         )
-        return view(job) if job else None
+        if not job:
+            return None
+        receipt = db.get(Receipt, job.id)
+        return {**view(job), **({"receipt": receipt.file_id} if receipt else {})}
 
     @app.post("/studio/claim", dependencies=[Depends(worker)])
     def claim(db=Depends(get_db)):
@@ -117,7 +132,10 @@ def register(app, base, engine, get_db, current_user, jwt_secret):
         job = match.first()
         if not job:
             raise HTTPException(409, "Stale lease")
-        if Canvas.model_validate_json(job.canvas).valid() != report.acyclic:
+        canvas = Canvas.model_validate_json(job.canvas)
+        if canvas.saveReceipt != bool(report.receipt):
+            raise HTTPException(422, "Receipt preference mismatch")
+        if canvas.valid() != report.acyclic:
             raise HTTPException(422, "Incorrect result")
         state = "valid" if report.acyclic else "cycle"
         if not match.filter(Job.expires > int(time.time())).update(
@@ -125,5 +143,11 @@ def register(app, base, engine, get_db, current_user, jwt_secret):
             synchronize_session=False,
         ):
             raise HTTPException(409, "Stale lease")
-        db.commit()
+        if report.receipt:
+            db.add(Receipt(job_id=job_id, file_id=report.receipt))
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(409, "Receipt already associated")
         return {"id": job_id, "state": state}

@@ -8,7 +8,6 @@ from typing import Optional
 
 import bcrypt
 import jwt
-import httpx
 from fastapi import FastAPI, Depends, HTTPException, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -18,8 +17,9 @@ from sqlalchemy.orm import sessionmaker, declarative_base, Session, relationship
 # ---------------------------------------------------------------------------
 # Config
 # ---------------------------------------------------------------------------
-SECRET_KEY = os.environ.get("JWT_SECRET", "openflow-dev-secret-change-in-prod")
-FAL_API_KEY = os.environ.get("FAL_API_KEY", "148ec4ac-aafc-416b-9213-74cacdeefe5e:0dc2faa972e5762ba57fc758b2fd99e8")
+SECRET_KEY = os.getenv("JWT_SECRET", "")
+if len(SECRET_KEY) < 32:
+    raise RuntimeError("JWT_SECRET must be configured before opening the API")
 DATABASE_URL = os.environ.get("DATABASE_URL", "sqlite:////tmp/openflow.db")
 ALGORITHM = "HS256"
 TOKEN_EXPIRE_HOURS = 72
@@ -90,7 +90,7 @@ app = FastAPI(title="OpenFlow API", version="1.0.0")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -208,40 +208,9 @@ def update_workflow(wid: str, req: WorkflowUpdate, user: UserModel = Depends(get
     db.commit()
     return {"id": w.id, "name": w.name, "data": json.loads(w.data)}
 
-# Generate
-FAL_MODELS = {
-    "flux-2-pro": "fal-ai/flux-pro/v1.1", "flux-fast": "fal-ai/flux/schnell",
-    "flux-pro-1.1": "fal-ai/flux-pro/v1.1", "sd-3.5": "fal-ai/stable-diffusion-v35-large",
-    "dall-e-3": "fal-ai/dall-e-3", "imagen-4": "fal-ai/imagen4/preview",
-    "wan-2.1": "fal-ai/wan/v2.1", "kling-3.0-pro": "fal-ai/kling-video/v3/pro/text-to-video",
-    "minimax-hailuo": "fal-ai/minimax-video/video-01-live/text-to-video",
-    "hunyuan": "fal-ai/hunyuan-video", "luma-ray-2": "fal-ai/luma-dream-machine",
-}
-
 @app.post("/api/generate")
 async def generate(req: GenerateReq, user: UserModel = Depends(get_current_user), db: Session = Depends(get_db)):
-    fal_model = FAL_MODELS.get(req.model, "fal-ai/flux/dev")
-    inp = req.inputs
-    is_video = any(k in fal_model for k in ["video", "wan", "kling", "minimax", "hunyuan", "luma", "ltx", "mochi"])
-    body: dict = {"prompt": inp.get("prompt", "")}
-    if inp.get("negative_prompt"): body["negative_prompt"] = inp["negative_prompt"]
-    if is_video:
-        if inp.get("duration"): body["duration"] = f"{inp['duration']}s"
-        if inp.get("width"): body["video_size"] = {"width": int(inp["width"]), "height": int(inp.get("height", 720))}
-    else:
-        if inp.get("width"): body["image_size"] = {"width": int(inp["width"]), "height": int(inp.get("height", inp["width"]))}
-    if inp.get("guidance_scale"): body["guidance_scale"] = float(inp["guidance_scale"])
-    if inp.get("seed") and int(inp["seed"]) >= 0: body["seed"] = int(inp["seed"])
-
-    async with httpx.AsyncClient(timeout=300) as client:
-        resp = await client.post(f"https://fal.run/{fal_model}", json=body, headers={"Content-Type": "application/json", "Authorization": f"Key {FAL_API_KEY}"})
-        data = resp.json()
-    url = (data.get("images") or [{}])[0].get("url") or data.get("image", {}).get("url") or data.get("video", {}).get("url")
-    if url:
-        a = AssetModel(user_id=user.id, project_id=req.project_id, type="video" if is_video else "image", url=url, prompt=inp.get("prompt", ""), model=req.model, metadata_json=json.dumps(inp))
-        db.add(a); db.commit()
-        return {"url": url, "asset_id": a.id}
-    raise HTTPException(500, f"Generation failed: {str(data)[:300]}")
+    raise HTTPException(403, "IA paga desativada")
 
 # Assets
 @app.get("/api/assets")
@@ -251,19 +220,7 @@ def list_assets(user: UserModel = Depends(get_current_user), db: Session = Depen
 # Scene Builder
 @app.post("/api/scene-builder")
 async def scene_builder(req: SceneReq, user: UserModel = Depends(get_current_user)):
-    import re
-    try:
-        async with httpx.AsyncClient(timeout=60) as client:
-            resp = await client.post("https://fal.run/fal-ai/any-llm", json={
-                "model": "google/gemini-flash-2.0",
-                "prompt": f"Break this story into {req.num_scenes} visual scenes. For each, give a title and a detailed {req.style} image prompt. Return ONLY a JSON array: [{{\"title\": \"...\", \"prompt\": \"...\", \"type\": \"image\"}}]\n\nStory: {req.story}",
-            }, headers={"Authorization": f"Key {FAL_API_KEY}"})
-            data = resp.json()
-            text = data.get("output", "") or str(data)
-            m = re.search(r'\[.*\]', text, re.DOTALL)
-            if m: return {"scenes": json.loads(m.group())}
-    except: pass
-    return {"scenes": [{"title": f"Scene {i+1}", "prompt": f"{req.style}, {req.story}, scene {i+1}", "type": "image"} for i in range(req.num_scenes)]}
+    raise HTTPException(403, "IA paga desativada")
 
 @app.get("/api/health")
 def health():
