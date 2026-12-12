@@ -138,3 +138,33 @@ def test_parallel_requests_cannot_duplicate_job_or_lease(setup):
         completions = list(pool.map(finish, range(16)))
         assert completions.count(200) == 1 and completions.count(409) == 15
     assert client.get("/studio/jobs/latest", headers=user).json()["state"] == "valid"
+
+
+def test_online_snapshot_restores_pending_job_without_changing_source(
+    setup, tmp_path, monkeypatch
+):
+    """Exercise SQLite's online backup, never copy or replace an open database."""
+    import sqlite3
+
+    client, user, other, worker = setup
+    job = client.post(
+        "/studio/jobs", headers=user, json={"count": 2, "edges": [[0, 1], [1, 0]]}
+    ).json()
+    restore = tmp_path / "restore"
+    restore.mkdir()
+    with sqlite3.connect(f"file:{tmp_path}/openflow.db?mode=ro", uri=True) as source:
+        with sqlite3.connect(restore / "openflow.db") as snapshot:
+            source.backup(snapshot)
+            assert snapshot.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+    monkeypatch.chdir(restore)
+    copy = start()
+    assert copy.get("/studio/jobs/latest", headers=user).json() == job
+    assert copy.get("/studio/jobs/latest", headers=other).json() is None
+    pending = copy.post("/studio/claim", headers=worker).json()
+    assert pending["id"] == job["id"]
+    report = {"lease": pending["lease"], "acyclic": False}
+    state = copy.post(
+        "/studio/jobs/" + job["id"] + "/result", headers=worker, json=report
+    )
+    assert state.json()["state"] == "cycle"
+    assert client.get("/studio/jobs/latest", headers=user).json() == job
