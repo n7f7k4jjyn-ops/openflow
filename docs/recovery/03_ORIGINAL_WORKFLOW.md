@@ -1,90 +1,74 @@
-# Fluxo original recuperado e transformação controlada
+# Fluxo operacional recuperado do NOVO Studio
 
-**Investigação:** 12/12/2026; somente leitura do runtime, código GitHub, relatórios e documentos disponibilizados. **Não homologado**. Repositório alvo: `n7f7k4jjyn-ops/openflow`; `main=ae7b217ed93e60b5305c15d40da7c68397e7b406`; `connect-flow-studio-3.1=6a1860437c092aa91bc1e075cb071aa9584f60b7`. Host `/opt/connect-flow-studio`: remoto `ibuildstuffwithai/openflow.git`, `main/ae7b217`, sem alterações locais no `git status --porcelain`; serviço `connect-flow-studio` ativo, HTTP 200 interno frontend/backend e domínio hostingersite. **Esse host ainda é OpenFlow genérico, não o produto Studio recuperado.**
+> **CORREÇÃO DE ESCOPO — 12/12/2026.** Este documento trata **exclusivamente do NOVO CONNECT FLOW STUDIO**, WebApp de edição/automação de imagens e vídeos baseado na instalação limpa do OpenFlow. O **Connect Flow Studio Local WebApp** (tarefa `CFSL-MESTRE-001`) é outro projeto, com desenvolvimento e decisões próprias. **Agenda V07, SMART ARTIST LAYOUT, cadastro V02 → agenda, composições SKY/LAND, matrizes Verdant e produção específica de flyers não são requisitos do NOVO Studio.** O histórico anterior que os tratou como escopo do NOVO Studio foi erro de classificação, não decisão aprovada. Integrações com nomes iguais (Drive, n8n, SnapOtter e eventualmente Photopea) não autorizam importar módulos, dados ou fluxos de um produto para outro. Histórico original de Git é preservado; esta correção prevalece na branch de recuperação. 
 
-## Original — confirmado por documentação de motor, não por teste atual
+## Fluxo NOVO pretendido (não homologado)
 ```mermaid
 flowchart LR
- A["Cadastro / agenda oficial"] --> B["Evento + SKY/LAND/B2B"]
- B --> C["IDs Drive de fotos, logos e matriz"]
- C --> D["Recorte e seleção de retratos reais"]
- D --> E["Revisão PSD de trabalho"]
- E --> F["Composição GERAL editável"]
- F --> G["Prévia sem exportação final"]
- G --> H{"Aprovação humana da revisão"}
- H -->|Mudanças| E
- H -->|Aprovado| I["Gerar derivados solicitados"]
- I --> J["Motion/vídeo opcional"]
- J --> K["Validar PSD/video e entregar Drive"]
+ A["Abrir workspace OpenFlow"] --> B["Selecionar material / fluxo"]
+ B --> C["Carregar imagens, vídeos e assets"]
+ C --> D["Editar / cortes / recortes / transições / legendas"]
+ D --> E["Prévia no painel"]
+ E --> F{"Aprovação do usuário"}
+ F -->|Ajustar| D
+ F -->|Aprovar e executar| G["Fila/worker local de mídia"]
+ G --> H["Validar imagem / MP4"]
+ H --> I["Entregar arquivos no Drive"]
 ```
-## Fluxo atual da instalação OpenFlow (comprovado parcialmente)
-```mermaid
-flowchart LR
- U["React Flow: web/src/App.tsx"] --> L["localStorage / estados React"]
- U --> P["fal.ai (rotas comerciais no código, desativar para este projeto)"]
- A["backend/main.py FastAPI"] --> S["SQLite openflow.db"]
- B["server/app/main.py"] --> M["Workflow CRUD em memória"]
- C["api/index.py"] --> T["SQLite /tmp, outro backend"]
- U -. "Não integrado comprovadamente" .-> A
- U -. "Sem renderizador local ligado" .-> R["PSD / FFmpeg / SnapOtter"]
-```
-## Pontos de ruptura
-**R1:** não há contrato único de UI → API para Studio PSD/Agenda. **R2:** backend fragmentado. **R3:** branch 3.1 não contém código de integração (apenas docs+SQL). **R4:** motor Windows/Drive não foi portado/testado no Linux. **R5:** não há pipeline real de exportação de vídeo: callback abre URLs em nova aba.
-## Fluxo WebApp alvo (não implementado)
-```mermaid
-flowchart LR
- U["Painel OpenFlow com botão interno"] --> API["API autenticada + revisão"]
- API --> N["n8n automação de dados/IDs"]
- API --> Q["Fila segura de jobs"]
- Q --> P["Worker PSD + recorte local"]
- Q --> V["Worker FFmpeg local"]
- P --> REV["Prévia/PSD de trabalho"]
- REV --> AP["Aprovação humana"]
- AP --> V
- AP --> DR["Drive outputs versionados"]
-```
-**Contrato importante:** PREVIEW_GERAL não grava PSD final, PREVIEW_SELECTION não multiplica pastas; somente GENERATE_SELECTED/GerAR tudo autorizado gera saídas.
-
-## Arquitetura original — recuperação documental
+## Arquitetura atual verificada
 ```mermaid
 flowchart TB
- P["Painel Node local"] --> W["Worker Studio V02 / VERDANT_STUDIO"]
- W --> E["studio-core + ag-psd + canvas"]
- W --> A["Fontes, fotos e PSD MASTER"]
- E --> C["PSD de trabalho + prévia"]
- C --> F["Revisão/aprovação humana"]
- F --> R["PSDs finais + PNG + FFmpeg Motion"]
- R --> D["Arquivos/Drive"]
+ UI["OpenFlow React/Vite"] --> LS["localStorage e state React"]
+ UI --> FAL["Rotas fal.ai existentes no código (não usar IA paga)"]
+ API["FastAPI: implementações múltiplas"] --> SQ["SQLite em locais diferentes"]
+ API --> MEM["Workflows em memória"]
+ UI -. "Conexão E2E não comprovada" .-> API
+ UI -. "MP4 real não comprovado" .-> VIDEO["FFmpeg/worker local"]
 ```
-## Pontos de ruptura — transição incompleta
+## Ponto de ruptura entre intenção e implementação
 ```mermaid
-flowchart TB
- OLD["Motor histórico no V02 / MOTION_ENGINE"] -. "Não portado" .-> NEW["OpenFlow React UI"]
- NEW --> M["state React/localStorage"]
- NEW -. "Sem contrato Studio 3.1" .-> API["FastAPI fragmentada"]
- API --> S["SQLite (backend/main.py)"]
- API --> T["memória server/app"]
- API --> U["SQLite temporário api/index.py"]
- OLD -. "Dependências Windows e PSD" .-> WP["worker Linux ausente"]
+flowchart TD
+ PLAN["Novo Studio: edição integrada"] --> GAP["Branch 3.1: docs + SQL apenas"]
+ GAP --> RUN["Runtime VPS: upstream main"]
+ RUN --> UI["Interface OpenFlow ativa"]
+ UI -. "não implementado/homologado" .-> JOBS["Fila persistente + editor/export mídia"]
 ```
-## Comunicação dos módulos — contrato alvo ainda não implantado
+## Fluxo técnico seguro alvo
+```mermaid
+flowchart LR
+ UI["Painel OpenFlow / botão interno"] --> API["API autenticada"]
+ API --> N["n8n: fluxos existentes, via IDs"]
+ API --> W["Fila persistente de jobs"]
+ W --> IMG["Worker local: imagens/recorte"]
+ W --> VID["Worker local: FFmpeg/transições/legendas"]
+ IMG --> P["Prévia, revisão humana"]
+ VID --> P
+ P -->|aprovar| D["Google Drive / saídas versionadas"]
+```
+## Separação de domínios
+```mermaid
+flowchart LR
+ NEW["NOVO STUDIO: workspace e edição de mídia"] --> SH["Serviços comuns com contratos separados"]
+ LOCAL["STUDIO LOCAL: V02 + SMART + V07"] --> SH
+ SH --> D["Drive / n8n / eventualmente SnapOtter"]
+ NEW -. "Não importar workflow de evento" .-> LOCAL
+```
+## Comunicação dos módulos NOVO
 ```mermaid
 sequenceDiagram
- participant O as Operador/UI
- participant API as API autenticada
+ participant U as Usuário
+ participant P as OpenFlow
+ participant A as API segura
  participant N as n8n
- participant L as Worker local PSD/Video
- participant G as Drive
- O->>API: cadastrar evento / salvar revisão
- API->>N: resolver IDs e agenda
- N-->>API: manifesto de IDs (sem binários)
- O->>API: executar prévia
- API->>L: job de prévia não destrutiva
- L-->>API: hash e URL temporária
- API-->>O: prévia + pendências
- O->>API: aprovar revisão
- API->>L: job geração selecionada
- L->>G: artefatos versionados
- G-->>API: IDs + checksums
- API-->>O: status e links
+ participant W as Worker local
+ participant D as Drive
+ U->>P: Editar e executar tarefa
+ P->>A: Requisição com jobId
+ A->>N: Acionar automação existente (se aplicável)
+ A->>W: Enfileirar processamento de mídia
+ W-->>A: Estado, prévia, hash
+ A-->>P: Acompanhamento e resultado
+ U->>P: Aprovar exportação
+ A->>D: Arquivo validado e versionado
 ```
+**Fora de escopo:** diagramas anteriores V02→V07 e SKY/LAND foram movidos conceitualmente para o projeto Studio Local. Não usar esses fluxos na implementação NOVO.
