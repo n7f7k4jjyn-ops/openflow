@@ -1,14 +1,15 @@
-# Plano de adaptação local → WebApp (sem migração destrutiva)
+# Continuidade da instalação limpa — NÃO migração Studio Local
 
-**Investigação:** 12/12/2026; somente leitura do runtime, código GitHub, relatórios e documentos disponibilizados. **Não homologado**. Repositório alvo: `n7f7k4jjyn-ops/openflow`; `main=ae7b217ed93e60b5305c15d40da7c68397e7b406`; `connect-flow-studio-3.1=6a1860437c092aa91bc1e075cb071aa9584f60b7`. Host `/opt/connect-flow-studio`: remoto `ibuildstuffwithai/openflow.git`, `main/ae7b217`, sem alterações locais no `git status --porcelain`; serviço `connect-flow-studio` ativo, HTTP 200 interno frontend/backend e domínio hostingersite. **Esse host ainda é OpenFlow genérico, não o produto Studio recuperado.**
+> [Escopo corrigido](16_SCOPE_BOUNDARIES.md). **Base é OpenFlow instalado na VPS, sem restaurar V02.**
 
-1. **Proteger:** manter upstream `main`, fork `main`, V02, Drive e runtime sem writes; branch isolada documental atual.
-2. **Fixar identidade:** usuário valida fluxo original, interface aprovada e família de saídas antes de reescrever UI.
-3. **Escolher API canônica:** confrontar `backend/main.py`, `server/app/main.py`, `api/index.py`, guardar testes e descartar somente caminhos comprovadamente redundantes.
-4. **Especificar jobs:** entrada só com IDs/manifestos e políticas de preview vs geração; botão no painel, status persistido e autenticação.
-5. **Reaproveitar geradores:** recuperar núcleo PSD/SMART/SnapOtter/FFmpeg com mínimos adaptadores POSIX e seleção/integração local.
-6. **Conectar Drive:** manter originais, versão e SHA-256; provar download→render→upload→download e reabertura.
-7. **Testar equivalente:** dois tipos de evento, uma única pista, B2B, quatro matrizes/eventos reais, PSD reaberto, múltiplos formatos e video MP4 decodificado.
-8. **Segurança/QA:** remover credenciais de fonte após autorização de rotação, testar CORS/JWT/CSRF, idempotência, recurso local e regressão.
-9. **Homologar:** aprovação visual humana; deploy somente por instrução explícita.
-**Rollback:** cada mudança funcional em branch própria, snapshots de diff/manifesto e um commit base fixo; nunca reescrever/taguear `main` sem confirmação.
+1. Preservar checkout atual, estado Git, serviço e dados; usar branch documental isolada até validar interface e arquitetura.
+2. Confirmar elementos realmente funcionais de canvas, galeria, image editor e timeline, distinguindo mocks de operações reais.
+3. Revisar e consolidar uma API canônica com autenticação e jobs; não criar serviço novo sem lacuna comprovada.
+4. Integrar **botão Executar tarefa no painel** e n8n usando workflows existentes e fila sem IA paga.
+5. Integrar processamento genérico de imagem/recorte, inclusive SnapOtter se compatível, sem copiar fluxo do CFSL.
+6. Adaptar a timeline já existente a render FFmpeg real (cortes, transições, legendas, efeitos, vídeo YouTube/vertical), mantendo operações intensivas locais.
+7. Integrar Drive com pastas/IDs/checksum da aplicação NOVA, sem misturar acervo do Studio Local.
+8. Testar persistência, autenticação, build, mídia real, recuperação, limites RAM/disco, segurança, rollback e aprovação visual.
+9. Publicar somente com autorização explícita.
+
+**Não migrar:** cadastro V02→Agenda V07, SMART, V07 PSD, sistemas SKY/LAND/ZIKA e tarefas CFSL.
