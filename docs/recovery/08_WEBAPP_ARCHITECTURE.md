@@ -1,23 +1,21 @@
-# Arquitetura do WebApp recuperado — PROPOSTA sujeita à validação
+# Arquitetura proposta — SOMENTE NOVO Studio
 
-**Investigação:** 12/12/2026; somente leitura do runtime, código GitHub, relatórios e documentos disponibilizados. **Não homologado**. Repositório alvo: `n7f7k4jjyn-ops/openflow`; `main=ae7b217ed93e60b5305c15d40da7c68397e7b406`; `connect-flow-studio-3.1=6a1860437c092aa91bc1e075cb071aa9584f60b7`. Host `/opt/connect-flow-studio`: remoto `ibuildstuffwithai/openflow.git`, `main/ae7b217`, sem alterações locais no `git status --porcelain`; serviço `connect-flow-studio` ativo, HTTP 200 interno frontend/backend e domínio hostingersite. **Esse host ainda é OpenFlow genérico, não o produto Studio recuperado.**
+> Escopo corrigido: [NOVO x LOCAL](16_SCOPE_BOUNDARIES.md). Não incluir Agenda V07, SMART, matriz Verdant, ZIKA nem fluxo de cadastro V02.
 
-**Base:** reaproveitar a UI/canvas/timeline OpenFlow existente onde a interação for comprovada. **Não** instalar outro Studio nem V02 completo. API autenticada única para projetos, eventos, revisões, assets e jobs, começando da persistência mínima compatível com o runtime verificado; não ativar PostgreSQL/Redis apenas porque há SQL em Git. Processamento pesado no computador local, VPS coordena tarefas e fornece interface.
+**Manter:** UI/canvas/timeline/galeria OpenFlow existente, API autenticada, n8n com workflows disponíveis, Drive e OpenClaw quando provedor permitido existir. Não criar editor de vídeo inteiro do zero; usar tecnologia madura e render FFmpeg local para operações pesadas, com fila e resposta de status. **IA paga desligada.**
 
 ```mermaid
 flowchart TD
- B["Navegador: OpenFlow UI + botão interno"] --> A["API Studio autenticada"]
- A --> DB["Novo estado mínimo: projeto/revisão/aprovação/job"]
- A --> N["n8n existente: automações e Drive IDs"]
- A --> F["Fila de trabalho"]
- F --> L["Worker local: ag-psd/canvas + SMART + SnapOtter"]
- F --> V["Worker local: FFmpeg, Motion, legendas"]
- L --> P["PSD editável / prévias versionadas"]
- V --> R["MP4/mídia validada"]
- P --> H{"Aprovação humana"}
- H -->|Aprovado| D["Google Drive: originais imutáveis + saída versionada"]
- R --> D
+ U["OpenFlow: workspace, editor de imagem e vídeo"] --> A["API única / autenticação"]
+ A --> N["n8n: fluxos já existentes"]
+ A --> Q["Fila de jobs com status persistente"]
+ Q --> I["Worker local de imagem e recorte"]
+ Q --> V["Worker local FFmpeg: cortes, efeitos, legendas"]
+ I --> P["Prévia, revisão e aprovação"]
+ V --> P
+ P --> D["Drive: arquivos versionados"]
 ```
-**Contratos:** `projectId`, `revisionId`, `templateId`, `eventKey`, `weekKey`, `slotId`, `driveFileId`, `originalDriveFileId`, `sha256`, `approvalId`, `jobId`. `PREVIEW_GERAL` e `PREVIEW_SELECTION` nunca criam PSD final; `GENERATE_SELECTED` exige aprovação exata.
 
-**Segurança:** autenticação backend, segredo apenas em armazenamento protegido, limite de RAM/temp, checksums, sanitização de arquivos e URLs, idempotência do botão, nunca enviar binários pesados via payload n8n. **Sem IA paga.** Nada disso é declarado implementado.
+**Contratos técnicos ainda a validar:** jobId/revisionId, origem do arquivo, hash, etapa, estado, duração/formatos de vídeo, IDs do Drive, idempotência e autorização de execução. Serviços n8n/Drive/SnapOtter eventualmente comuns aos dois projetos **devem ter contratos, pastas e workflows separados**. Não copiar dados do CFSL.
+
+**Pendências de decisão:** API canônica entre três variantes, persistência mínima suficiente, autenticação, forma da fila e capacidade real de worker local; não instalar PostgreSQL/Redis por inércia.
