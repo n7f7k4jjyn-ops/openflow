@@ -106,3 +106,35 @@ def test_receipt_is_opt_in_and_private(setup):
         == result["receipt"]
     )
     assert client.get("/studio/jobs/latest", headers=other).json() is None
+
+
+def test_parallel_requests_cannot_duplicate_job_or_lease(setup):
+    from concurrent.futures import ThreadPoolExecutor
+
+    client, user, _, worker = setup
+
+    def submit(_):
+        return client.post(
+            "/studio/jobs", headers=user, json={"count": 2, "edges": [[0, 1]]}
+        ).status_code
+
+    def claim(_):
+        return client.post("/studio/claim", headers=worker).json()
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        codes = list(pool.map(submit, range(16)))
+        assert codes.count(202) == 1 and codes.count(409) == 15
+        reservations = [r for r in pool.map(claim, range(16)) if r]
+        assert len(reservations) == 1
+        task = reservations[0]
+
+        def finish(_):
+            return client.post(
+                "/studio/jobs/" + task["id"] + "/result",
+                headers=worker,
+                json={"lease": task["lease"], "acyclic": True},
+            ).status_code
+
+        completions = list(pool.map(finish, range(16)))
+        assert completions.count(200) == 1 and completions.count(409) == 15
+    assert client.get("/studio/jobs/latest", headers=user).json()["state"] == "valid"
