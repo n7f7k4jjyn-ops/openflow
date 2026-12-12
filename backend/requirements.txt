@@ -1,7 +1,8 @@
-fastapi
+fastapi>=0.110
 uvicorn
-sqlalchemy
+sqlalchemy>=2.0
 pyjwt
 python-multipart
 httpx
 bcrypt
+pydantic>=2

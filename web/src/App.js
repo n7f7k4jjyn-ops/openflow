@@ -1,4 +1,5 @@
 import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "react/jsx-runtime";
+function paidProvidersDisabled() { return true; }
 /**
  * OpenClaw — Visual AI Workflow Builder
  *
@@ -30,7 +31,7 @@ import { useNotifications, NotificationBell, NotificationPanel } from "./Notific
 import { useGenerationQueue, QueuePanel } from "./GenerationQueue";
 import { KeyboardShortcutsModal } from "./KeyboardShortcuts";
 import { parseAgentParams, APIDocsPanel } from "./AgentAPI";
-import { AnalyticsDashboard, UsageQuotasSection, ModelComparisonPanel, WorkflowStatsInline, trackWorkflowRun, incrementDailyUsage } from "./Analytics";
+import { AnalyticsDashboard, UsageQuotasSection, ModelComparisonPanel, WorkflowStatsInline } from "./Analytics";
 import { DashboardCardSkeleton as _DashboardCardSkeleton, AssetGridSkeleton as _AssetGridSkeleton, GenerationSpinner as _GenerationSpinner } from "./SkeletonLoaders";
 import { ThemeSelector } from "./ThemeEngine";
 import { DataManagementSection } from "./DataManagement";
@@ -881,12 +882,9 @@ export default function App() {
     const [showExportMenu, setShowExportMenu] = useState(false);
     const [nodes, setNodes, onNodesChange] = useNodesState([]);
     const [edges, setEdges, onEdgesChange] = useEdgesState([]);
-    const [isRunning, setIsRunning] = useState(false);
-    const [falApiKey, setFalApiKey] = useState(() => localStorage.getItem("openflow_fal_key") || "148ec4ac-aafc-416b-9213-74cacdeefe5e:0dc2faa972e5762ba57fc758b2fd99e8");
+    const [falApiKey, setFalApiKey] = useState("");
     const [assets, setAssets] = useState(() => getAssets());
     const [darkMode, setDarkMode] = useState(() => localStorage.getItem("openflow_dark") === "true");
-    const [executionProgress, setExecutionProgress] = useState(null);
-    const cancelRef = useRef(false);
     const [previewModal, setPreviewModal] = useState(null);
     // Undo/Redo
     const [undoStack, setUndoStack] = useState([]);
@@ -1017,6 +1015,10 @@ export default function App() {
         const node = nodes.find((n) => n.id === nodeId);
         if (!node)
             return;
+        if (paidProvidersDisabled()) {
+            addToast("Provedores pagos desativados.", "error");
+            return;
+        }
         const key = falApiKey;
         const def = node.data.def;
         const values = node.data.values;
@@ -1312,115 +1314,6 @@ export default function App() {
         savePreset(preset);
         addToast(`Saved preset "${presetName}"!`, "success");
     }, [nodes, addToast]);
-    const handleRun = useCallback(async () => {
-        if (!falApiKey) {
-            addToast("Enter your fal.ai API key in Settings!", "error");
-            return;
-        }
-        localStorage.setItem("openflow_fal_key", falApiKey);
-        setIsRunning(true);
-        cancelRef.current = false;
-        pushUndo();
-        // Topological sort — include all nodes with a "model" input
-        const genNodes = nodes.filter((n) => {
-            const def = n.data.def;
-            return def.inputs.some((inp) => inp.name === "model");
-        });
-        const nodeIds = genNodes.map(n => n.id);
-        const inDegree = {};
-        const adj = {};
-        nodeIds.forEach(id => { inDegree[id] = 0; adj[id] = []; });
-        edges.forEach(e => {
-            if (nodeIds.includes(e.source) && nodeIds.includes(e.target)) {
-                adj[e.source].push(e.target);
-                inDegree[e.target] = (inDegree[e.target] || 0) + 1;
-            }
-        });
-        const queue = nodeIds.filter(id => inDegree[id] === 0);
-        const sorted = [];
-        while (queue.length) {
-            const id = queue.shift();
-            sorted.push(id);
-            for (const next of (adj[id] || [])) {
-                inDegree[next]--;
-                if (inDegree[next] === 0)
-                    queue.push(next);
-            }
-        }
-        nodeIds.forEach(id => { if (!sorted.includes(id))
-            sorted.push(id); });
-        // Track outputs for data flow
-        const outputMap = {};
-        const log = [];
-        for (let i = 0; i < sorted.length; i++) {
-            if (cancelRef.current) {
-                log.push("⛔ Cancelled by user");
-                setExecutionProgress(prev => prev ? { ...prev, log: [...log] } : null);
-                break;
-            }
-            const nodeId = sorted[i];
-            const node = genNodes.find(n => n.id === nodeId);
-            if (!node)
-                continue;
-            const def = node.data.def;
-            // Pass output from connected source nodes into this node's inputs
-            const incomingEdges = edges.filter(e => e.target === nodeId);
-            for (const edge of incomingEdges) {
-                const sourceUrl = outputMap[edge.source];
-                if (sourceUrl) {
-                    // Find the source node to determine output type
-                    const sourceNode = nodes.find(n => n.id === edge.source);
-                    const sourceDef = sourceNode?.data.def;
-                    const sourceOutputType = sourceDef?.outputs[0]?.type;
-                    // Map source output to appropriate target input
-                    if (sourceOutputType === "image" || sourceOutputType === "string") {
-                        // Find the best input to fill: image_url, image, prompt, text, input
-                        const imageInputs = ["image_url", "image", "source_url", "target_url"];
-                        const textInputs = ["prompt", "text", "input"];
-                        const targetInputNames = def.inputs.map(inp => inp.name);
-                        if (sourceOutputType === "image") {
-                            const imgField = imageInputs.find(f => targetInputNames.includes(f));
-                            if (imgField) {
-                                updateNodeValue(nodeId, imgField, sourceUrl);
-                                log.push(`📎 Passed image from ${edge.source} → ${nodeId}.${imgField}`);
-                            }
-                        }
-                        else {
-                            const txtField = textInputs.find(f => targetInputNames.includes(f));
-                            if (txtField) {
-                                updateNodeValue(nodeId, txtField, sourceUrl);
-                                log.push(`📎 Passed text from ${edge.source} → ${nodeId}.${txtField}`);
-                            }
-                        }
-                    }
-                }
-            }
-            setExecutionProgress({ current: i + 1, total: sorted.length, currentNodeId: nodeId, log: [...log] });
-            setNodeData(nodeId, { isExecuting: true });
-            log.push(`▶ Running ${def.name}...`);
-            setExecutionProgress({ current: i + 1, total: sorted.length, currentNodeId: nodeId, log: [...log] });
-            await runSingleNode(nodeId);
-            // Grab output URL from node data after run
-            setNodes(nds => {
-                const n = nds.find(nd => nd.id === nodeId);
-                if (n?.data.outputUrl) {
-                    outputMap[nodeId] = n.data.outputUrl;
-                    log.push(`✅ ${def.name} complete`);
-                }
-                else if (n?.data.status && n.data.status.startsWith("Error")) {
-                    log.push(`❌ ${def.name} failed`);
-                }
-                return nds.map(nd => nd.id === nodeId ? { ...nd, data: { ...nd.data, isExecuting: false } } : nd);
-            });
-        }
-        setIsRunning(false);
-        setExecutionProgress(null);
-        if (!cancelRef.current) {
-            addToast("All nodes complete!", "success");
-            trackWorkflowRun(projectName || "untitled", 0, true);
-            incrementDailyUsage();
-        }
-    }, [nodes, edges, falApiKey, runSingleNode, addToast, pushUndo, setNodeData, updateNodeValue, setNodes]);
     // Keyboard shortcuts
     useEffect(() => {
         const handler = (e) => {
@@ -1663,6 +1556,72 @@ export default function App() {
     const [authPass, setAuthPass] = useState("");
     const BACKEND_URL = window.location.hostname === "localhost" ? "http://localhost:8000" : "/api";
     const apiHeaders = () => ({ "Content-Type": "application/json", "Authorization": `Bearer ${authToken}` });
+    const [jobStatus, setJobStatus] = useState("");
+    const [isRunning, setIsRunning] = useState(false);
+    const [refreshJobs, setRefreshJobs] = useState(0);
+    useEffect(() => {
+        setJobStatus("");
+        setIsRunning(false);
+        if (!authToken)
+            return;
+        let stopped = false;
+        let timer;
+        async function readJob() {
+            try {
+                const response = await fetch(BACKEND_URL + "/studio/jobs/latest", {
+                    headers: apiHeaders(), cache: "no-store", signal: AbortSignal.timeout(10000)
+                });
+                if (!response.ok)
+                    throw Error();
+                const job = await response.json();
+                if (stopped || !job)
+                    return;
+                const labels = {
+                    queued: "Na fila · aguardando processamento",
+                    running: "Validando conexões",
+                    valid: "Conexões válidas · sem ciclos",
+                    cycle: "Ciclo detectado nas conexões"
+                };
+                if (!Object.hasOwn(labels, job.state) || typeof job.id !== "string")
+                    throw Error();
+                setJobStatus("Validação " + job.id.slice(0, 8) + " · " + labels[job.state]);
+                const pending = ["queued", "running"].includes(job.state);
+                setIsRunning(pending);
+                if (pending)
+                    timer = window.setTimeout(readJob, 2500);
+            }
+            catch {
+                if (!stopped) {
+                    setJobStatus("Não foi possível consultar a fila. Verifique a sessão e a API.");
+                    setIsRunning(false);
+                }
+            }
+        }
+        void readJob();
+        return () => { stopped = true; clearTimeout(timer); };
+    }, [authToken, BACKEND_URL, refreshJobs]);
+    const handleRun = async () => {
+        if (!authToken)
+            return addToast("Entre na sua conta para validar o canvas.", "error");
+        if (isRunning)
+            return;
+        const indices = new Map(nodes.map((n, i) => [n.id, i]));
+        setIsRunning(true);
+        try {
+            const response = await fetch(BACKEND_URL + "/studio/jobs", {
+                method: "POST", headers: apiHeaders(), signal: AbortSignal.timeout(10000),
+                body: JSON.stringify({ count: nodes.length, edges: edges.map(e => [indices.get(e.source), indices.get(e.target)]) })
+            });
+            if (response.status !== 202 && response.status !== 409)
+                throw Error();
+        }
+        catch {
+            addToast("Envio não confirmado. Confira o estado da fila.", "error");
+        }
+        finally {
+            setRefreshJobs(n => n + 1);
+        }
+    };
     const loadProjects = useCallback(async () => {
         if (!authToken)
             return;
@@ -1817,7 +1776,7 @@ export default function App() {
     }
     return (_jsxs("div", { style: { display: "flex", height: "100vh", background: "#f0f0f2", color: "#1a1a1a", fontFamily: "'SF Pro Display', 'Inter', -apple-system, 'Helvetica Neue', sans-serif" }, children: [_jsxs("nav", { "aria-label": "Main toolbar", role: "navigation", style: { width: 56, background: "#0e0e10", display: "flex", flexDirection: "column", alignItems: "center", paddingTop: 16, paddingBottom: 16, flexShrink: 0, zIndex: 20 }, children: [_jsx("div", { style: { width: 36, height: 36, borderRadius: "50%", background: "#c026d3", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 800, color: "#0e0e10", marginBottom: 24, cursor: "pointer", letterSpacing: "-0.5px" }, title: "OpenClaw", onClick: () => { setActivePanel(null); setCurrentView("dashboard"); }, children: "OF" }), _jsx("button", { title: "Dashboard", onClick: () => { setCurrentView("dashboard"); setActivePanel(null); }, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: currentView === "dashboard" && !activePanel ? "#1e1e22" : "transparent", color: currentView === "dashboard" && !activePanel ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }, dangerouslySetInnerHTML: { __html: SVG_ICONS.dashboard } }), _jsx("button", { title: "Storyboard", onClick: () => { setCurrentView("storyboard"); setActivePanel(null); }, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: currentView === "storyboard" ? "#1e1e22" : "transparent", color: currentView === "storyboard" ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }, dangerouslySetInnerHTML: { __html: SVG_ICONS.storyboard } }), _jsx("button", { title: "Timeline", onClick: () => { setCurrentView("timeline"); setActivePanel(null); }, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: currentView === "timeline" ? "#1e1e22" : "transparent", color: currentView === "timeline" ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }, dangerouslySetInnerHTML: { __html: SVG_ICONS.timeline } }), categories.map((cat) => (_jsx("button", { title: CATEGORIES[cat] || cat, onClick: () => { setCurrentView("canvas"); setActivePanel(activePanel === cat ? null : cat); }, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: activePanel === cat ? "#1e1e22" : "transparent", color: activePanel === cat ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4, transition: "all 0.15s" }, onMouseOver: (e) => { if (activePanel !== cat)
                             e.currentTarget.style.color = "#9ca3af"; }, onMouseOut: (e) => { if (activePanel !== cat)
-                            e.currentTarget.style.color = "#6b6b75"; }, dangerouslySetInnerHTML: { __html: SVG_ICONS[cat] || "" } }, cat))), _jsx("button", { title: "Model Manager", onClick: () => { setActivePanel(activePanel === "models" ? null : "models"); }, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: activePanel === "models" ? "#1e1e22" : "transparent", color: activePanel === "models" ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }, children: _jsxs("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round", children: [_jsx("path", { d: "M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" }), _jsx("polyline", { points: "3.27 6.96 12 12.01 20.73 6.96" }), _jsx("line", { x1: "12", y1: "22.08", x2: "12", y2: "12" })] }) }), _jsx("button", { title: "Workflow Templates", onClick: () => { setActivePanel(activePanel === "workflows" ? null : "workflows"); }, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: activePanel === "workflows" ? "#1e1e22" : "transparent", color: activePanel === "workflows" ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }, children: _jsxs("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round", children: [_jsx("rect", { x: "3", y: "11", width: "18", height: "10", rx: "2" }), _jsx("circle", { cx: "9", cy: "16", r: "1" }), _jsx("circle", { cx: "15", cy: "16", r: "1" }), _jsx("path", { d: "M8 11V7a4 4 0 0 1 8 0v4" }), _jsx("line", { x1: "12", y1: "4", x2: "12", y2: "2" }), _jsx("line", { x1: "10", y1: "2", x2: "14", y2: "2" })] }) }), _jsx("div", { style: { flex: 1 } }), _jsx("button", { title: "Asset Manager", onClick: () => { setActivePanel(activePanel === "assets" ? null : "assets"); }, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: activePanel === "assets" ? "#1e1e22" : "transparent", color: activePanel === "assets" ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }, dangerouslySetInnerHTML: { __html: SVG_ICONS.assets } }), _jsx("button", { title: "Compare Models", onClick: () => { setActivePanel(activePanel === "compare" ? null : "compare"); }, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: activePanel === "compare" ? "#1e1e22" : "transparent", color: activePanel === "compare" ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }, children: _jsxs("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round", children: [_jsx("path", { d: "M16 3h5v5" }), _jsx("path", { d: "M8 3H3v5" }), _jsx("path", { d: "M12 22V8" }), _jsx("path", { d: "m3 8 9-5 9 5" }), _jsx("path", { d: "M3 16l4-2v6" }), _jsx("path", { d: "M21 16l-4-2v6" })] }) }), _jsx("button", { title: "AI Chat", onClick: () => { setActivePanel(activePanel === "chat" ? null : "chat"); }, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: activePanel === "chat" ? "#1e1e22" : "transparent", color: activePanel === "chat" ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }, dangerouslySetInnerHTML: { __html: SVG_ICONS.chat } }), _jsx("button", { title: "Generation History", onClick: () => { setActivePanel(activePanel === "history" ? null : "history"); }, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: activePanel === "history" ? "#1e1e22" : "transparent", color: activePanel === "history" ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }, children: _jsxs("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round", children: [_jsx("circle", { cx: "12", cy: "12", r: "10" }), _jsx("polyline", { points: "12 6 12 12 16 14" })] }) }), _jsx("button", { title: "Scene Builder", onClick: () => { setCurrentView("canvas"); setActivePanel(activePanel === "scenes" ? null : "scenes"); }, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: activePanel === "scenes" ? "#1e1e22" : "transparent", color: activePanel === "scenes" ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }, children: _jsxs("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round", children: [_jsx("rect", { x: "2", y: "2", width: "20", height: "20", rx: "2" }), _jsx("line", { x1: "2", y1: "7", x2: "22", y2: "7" }), _jsx("line", { x1: "7", y1: "2", x2: "7", y2: "7" })] }) }), _jsx("button", { title: "Projects", onClick: () => { setActivePanel(activePanel === "projects" ? null : "projects"); loadProjects(); }, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: activePanel === "projects" ? "#1e1e22" : "transparent", color: activePanel === "projects" ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }, children: _jsx("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round", children: _jsx("path", { d: "M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" }) }) }), _jsx("button", { title: "Prompt Library", onClick: () => { setActivePanel(activePanel === "prompts" ? null : "prompts"); }, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: activePanel === "prompts" ? "#1e1e22" : "transparent", color: activePanel === "prompts" ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }, children: _jsxs("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round", children: [_jsx("path", { d: "M4 19.5A2.5 2.5 0 0 1 6.5 17H20" }), _jsx("path", { d: "M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" })] }) }), _jsx("button", { title: "Batch Processing", onClick: () => { setActivePanel(activePanel === "batch" ? null : "batch"); }, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: activePanel === "batch" ? "#1e1e22" : "transparent", color: activePanel === "batch" ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }, children: _jsxs("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round", children: [_jsx("rect", { x: "3", y: "3", width: "7", height: "7" }), _jsx("rect", { x: "14", y: "3", width: "7", height: "7" }), _jsx("rect", { x: "3", y: "14", width: "7", height: "7" }), _jsx("rect", { x: "14", y: "14", width: "7", height: "7" })] }) }), _jsx("button", { title: "My Presets", onClick: () => { setActivePanel(activePanel === "presets" ? null : "presets"); }, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: activePanel === "presets" ? "#1e1e22" : "transparent", color: activePanel === "presets" ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }, children: _jsx("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round", children: _jsx("polygon", { points: "12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" }) }) }), _jsx("button", { title: "Agent API", onClick: () => { setActivePanel(activePanel === "api" ? null : "api"); }, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: activePanel === "api" ? "#1e1e22" : "transparent", color: activePanel === "api" ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }, children: _jsxs("svg", { width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round", children: [_jsx("path", { d: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" }), _jsx("path", { d: "M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" })] }) }), _jsx("button", { title: "Marketplace", onClick: () => { setActivePanel(activePanel === "marketplace" ? null : "marketplace"); }, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: activePanel === "marketplace" ? "#1e1e22" : "transparent", color: activePanel === "marketplace" ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }, children: _jsxs("svg", { width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round", children: [_jsx("path", { d: "M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" }), _jsx("line", { x1: "3", x2: "21", y1: "6", y2: "6" }), _jsx("path", { d: "M16 10a4 4 0 0 1-8 0" })] }) }), _jsx("button", { title: "Settings", onClick: () => setActivePanel(activePanel === "settings" ? null : "settings"), style: { width: 38, height: 38, borderRadius: 10, border: "none", background: activePanel === "settings" ? "#1e1e22" : "transparent", color: activePanel === "settings" ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }, dangerouslySetInnerHTML: { __html: SVG_ICONS.settings } }), _jsx("button", { title: "Run workflow", onClick: handleRun, disabled: isRunning || nodes.length === 0, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: isRunning ? "#2a2a30" : "#c026d3", color: isRunning ? "#6b6b75" : "#0e0e10", cursor: isRunning ? "not-allowed" : "pointer", display: "flex", alignItems: "center", justifyContent: "center" }, dangerouslySetInnerHTML: { __html: SVG_ICONS.run } })] }), activePanel && (_jsx("aside", { "data-onboarding": "toolbar", style: { width: 280, background: "#ffffff", borderRight: "1px solid #ebebee", overflowY: "auto", flexShrink: 0, zIndex: 15, boxShadow: "4px 0 16px rgba(0,0,0,0.03)", display: "flex", flexDirection: "column", animation: "slideFlyout 0.2s ease-out" }, children: activePanel === "api" ? (_jsx(APIDocsPanel, {})) : activePanel === "prompts" ? (_jsx(PromptLibraryPanel, { onUsePrompt: () => { addToast("Prompt copied!", "success"); }, onCreateNode: (p) => {
+                            e.currentTarget.style.color = "#6b6b75"; }, dangerouslySetInnerHTML: { __html: SVG_ICONS[cat] || "" } }, cat))), _jsx("button", { title: "Model Manager", onClick: () => { setActivePanel(activePanel === "models" ? null : "models"); }, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: activePanel === "models" ? "#1e1e22" : "transparent", color: activePanel === "models" ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }, children: _jsxs("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round", children: [_jsx("path", { d: "M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" }), _jsx("polyline", { points: "3.27 6.96 12 12.01 20.73 6.96" }), _jsx("line", { x1: "12", y1: "22.08", x2: "12", y2: "12" })] }) }), _jsx("button", { title: "Workflow Templates", onClick: () => { setActivePanel(activePanel === "workflows" ? null : "workflows"); }, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: activePanel === "workflows" ? "#1e1e22" : "transparent", color: activePanel === "workflows" ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }, children: _jsxs("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round", children: [_jsx("rect", { x: "3", y: "11", width: "18", height: "10", rx: "2" }), _jsx("circle", { cx: "9", cy: "16", r: "1" }), _jsx("circle", { cx: "15", cy: "16", r: "1" }), _jsx("path", { d: "M8 11V7a4 4 0 0 1 8 0v4" }), _jsx("line", { x1: "12", y1: "4", x2: "12", y2: "2" }), _jsx("line", { x1: "10", y1: "2", x2: "14", y2: "2" })] }) }), _jsx("div", { style: { flex: 1 } }), _jsx("button", { title: "Asset Manager", onClick: () => { setActivePanel(activePanel === "assets" ? null : "assets"); }, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: activePanel === "assets" ? "#1e1e22" : "transparent", color: activePanel === "assets" ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }, dangerouslySetInnerHTML: { __html: SVG_ICONS.assets } }), _jsx("button", { title: "Compare Models", onClick: () => { setActivePanel(activePanel === "compare" ? null : "compare"); }, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: activePanel === "compare" ? "#1e1e22" : "transparent", color: activePanel === "compare" ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }, children: _jsxs("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round", children: [_jsx("path", { d: "M16 3h5v5" }), _jsx("path", { d: "M8 3H3v5" }), _jsx("path", { d: "M12 22V8" }), _jsx("path", { d: "m3 8 9-5 9 5" }), _jsx("path", { d: "M3 16l4-2v6" }), _jsx("path", { d: "M21 16l-4-2v6" })] }) }), _jsx("button", { title: "AI Chat", onClick: () => { setActivePanel(activePanel === "chat" ? null : "chat"); }, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: activePanel === "chat" ? "#1e1e22" : "transparent", color: activePanel === "chat" ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }, dangerouslySetInnerHTML: { __html: SVG_ICONS.chat } }), _jsx("button", { title: "Generation History", onClick: () => { setActivePanel(activePanel === "history" ? null : "history"); }, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: activePanel === "history" ? "#1e1e22" : "transparent", color: activePanel === "history" ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }, children: _jsxs("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round", children: [_jsx("circle", { cx: "12", cy: "12", r: "10" }), _jsx("polyline", { points: "12 6 12 12 16 14" })] }) }), _jsx("button", { title: "Scene Builder", onClick: () => { setCurrentView("canvas"); setActivePanel(activePanel === "scenes" ? null : "scenes"); }, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: activePanel === "scenes" ? "#1e1e22" : "transparent", color: activePanel === "scenes" ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }, children: _jsxs("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round", children: [_jsx("rect", { x: "2", y: "2", width: "20", height: "20", rx: "2" }), _jsx("line", { x1: "2", y1: "7", x2: "22", y2: "7" }), _jsx("line", { x1: "7", y1: "2", x2: "7", y2: "7" })] }) }), _jsx("button", { title: "Projects", onClick: () => { setActivePanel(activePanel === "projects" ? null : "projects"); loadProjects(); }, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: activePanel === "projects" ? "#1e1e22" : "transparent", color: activePanel === "projects" ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }, children: _jsx("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round", children: _jsx("path", { d: "M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" }) }) }), _jsx("button", { title: "Prompt Library", onClick: () => { setActivePanel(activePanel === "prompts" ? null : "prompts"); }, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: activePanel === "prompts" ? "#1e1e22" : "transparent", color: activePanel === "prompts" ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }, children: _jsxs("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round", children: [_jsx("path", { d: "M4 19.5A2.5 2.5 0 0 1 6.5 17H20" }), _jsx("path", { d: "M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" })] }) }), _jsx("button", { title: "Batch Processing", onClick: () => { setActivePanel(activePanel === "batch" ? null : "batch"); }, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: activePanel === "batch" ? "#1e1e22" : "transparent", color: activePanel === "batch" ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }, children: _jsxs("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round", children: [_jsx("rect", { x: "3", y: "3", width: "7", height: "7" }), _jsx("rect", { x: "14", y: "3", width: "7", height: "7" }), _jsx("rect", { x: "3", y: "14", width: "7", height: "7" }), _jsx("rect", { x: "14", y: "14", width: "7", height: "7" })] }) }), _jsx("button", { title: "My Presets", onClick: () => { setActivePanel(activePanel === "presets" ? null : "presets"); }, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: activePanel === "presets" ? "#1e1e22" : "transparent", color: activePanel === "presets" ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }, children: _jsx("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round", children: _jsx("polygon", { points: "12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" }) }) }), _jsx("button", { title: "Agent API", onClick: () => { setActivePanel(activePanel === "api" ? null : "api"); }, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: activePanel === "api" ? "#1e1e22" : "transparent", color: activePanel === "api" ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }, children: _jsxs("svg", { width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round", children: [_jsx("path", { d: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" }), _jsx("path", { d: "M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" })] }) }), _jsx("button", { title: "Marketplace", onClick: () => { setActivePanel(activePanel === "marketplace" ? null : "marketplace"); }, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: activePanel === "marketplace" ? "#1e1e22" : "transparent", color: activePanel === "marketplace" ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }, children: _jsxs("svg", { width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round", children: [_jsx("path", { d: "M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" }), _jsx("line", { x1: "3", x2: "21", y1: "6", y2: "6" }), _jsx("path", { d: "M16 10a4 4 0 0 1-8 0" })] }) }), _jsx("button", { title: "Settings", onClick: () => setActivePanel(activePanel === "settings" ? null : "settings"), style: { width: 38, height: 38, borderRadius: 10, border: "none", background: activePanel === "settings" ? "#1e1e22" : "transparent", color: activePanel === "settings" ? "#c026d3" : "#6b6b75", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 4 }, dangerouslySetInnerHTML: { __html: SVG_ICONS.settings } }), _jsx("button", { title: "Executar tarefa \u00B7 validar conex\u00F5es", onClick: handleRun, disabled: isRunning || nodes.length === 0, style: { width: 38, height: 38, borderRadius: 10, border: "none", background: isRunning ? "#2a2a30" : "#c026d3", color: isRunning ? "#6b6b75" : "#0e0e10", cursor: isRunning ? "not-allowed" : "pointer", display: "flex", alignItems: "center", justifyContent: "center" }, dangerouslySetInnerHTML: { __html: SVG_ICONS.run } })] }), activePanel && (_jsx("aside", { "data-onboarding": "toolbar", style: { width: 280, background: "#ffffff", borderRight: "1px solid #ebebee", overflowY: "auto", flexShrink: 0, zIndex: 15, boxShadow: "4px 0 16px rgba(0,0,0,0.03)", display: "flex", flexDirection: "column", animation: "slideFlyout 0.2s ease-out" }, children: activePanel === "api" ? (_jsx(APIDocsPanel, {})) : activePanel === "prompts" ? (_jsx(PromptLibraryPanel, { onUsePrompt: () => { addToast("Prompt copied!", "success"); }, onCreateNode: (p) => {
                         const def = NODE_DEFS.find(d => d.id === "image.text_to_image");
                         if (def) {
                             addNodeWithHandler(def, { prompt: p });
@@ -1880,7 +1839,7 @@ export default function App() {
                         })] })) })), currentView === "dashboard" ? (_jsx(Dashboard, { onNewProject: () => { setNodes([]); setEdges([]); setCurrentView("canvas"); }, onOpenCanvas: () => setCurrentView("canvas"), onLoadTemplate: loadTemplate, assets: assets })) : (_jsxs("div", { style: { flex: 1, display: "flex", flexDirection: "column" }, onDrop: onDrop, onDragOver: onDragOver, children: [_jsx(WorkspaceTabBar, { workspaces: wsTabs.workspaces, activeIndex: wsTabs.activeIndex, onSwitch: (i) => { wsTabs.switchWorkspace(i, nodes, edges); const ws = wsTabs.workspaces[i]; if (ws) {
                             setNodes(ws.nodes);
                             setEdges(ws.edges);
-                        } }, onAdd: () => { wsTabs.saveCurrentState(nodes, edges); wsTabs.addWorkspace(); setNodes([]); setEdges([]); }, onClose: (i) => wsTabs.closeWorkspace(i), onRename: (i, name) => wsTabs.renameWorkspace(i, name) }), executionProgress && (_jsx("div", { style: { background: "#1a1a1f", borderBottom: "1px solid #2a2a30", padding: "8px 16px", display: "flex", alignItems: "center", gap: 12, flexShrink: 0 }, children: _jsxs("div", { style: { flex: 1 }, children: [_jsxs("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }, children: [_jsxs("span", { style: { fontSize: 12, fontWeight: 600, color: "#f59e0b" }, children: ["\u23F3 Running ", executionProgress.current, "/", executionProgress.total, " nodes..."] }), _jsx("button", { onClick: () => { cancelRef.current = true; }, style: { padding: "4px 12px", background: "#ef4444", color: "#fff", border: "none", borderRadius: 6, fontSize: 11, fontWeight: 600, cursor: "pointer" }, children: "Cancel" })] }), _jsx("div", { style: { width: "100%", height: 4, background: "#2a2a30", borderRadius: 2, overflow: "hidden" }, children: _jsx("div", { style: { width: `${(executionProgress.current / executionProgress.total) * 100}%`, height: "100%", background: "linear-gradient(90deg, #c026d3, #f59e0b)", borderRadius: 2, transition: "width 0.3s" } }) })] }) })), _jsxs("div", { style: { display: "flex", alignItems: "center", gap: 8, padding: "10px 16px", background: "#0e0e10", borderBottom: "1px solid #1e1e22", flexShrink: 0 }, children: [["dashboard", "canvas", "storyboard", "timeline", "assets"].map((view) => (_jsx("button", { onClick: () => setCurrentView(view), style: {
+                        } }, onAdd: () => { wsTabs.saveCurrentState(nodes, edges); wsTabs.addWorkspace(); setNodes([]); setEdges([]); }, onClose: (i) => wsTabs.closeWorkspace(i), onRename: (i, name) => wsTabs.renameWorkspace(i, name) }), jobStatus && _jsx("div", { role: "status", style: { padding: 10, color: "white", background: "#242430" }, children: jobStatus }), _jsxs("div", { style: { display: "flex", alignItems: "center", gap: 8, padding: "10px 16px", background: "#0e0e10", borderBottom: "1px solid #1e1e22", flexShrink: 0 }, children: [["dashboard", "canvas", "storyboard", "timeline", "assets"].map((view) => (_jsx("button", { onClick: () => setCurrentView(view), style: {
                                     padding: "8px 16px", borderRadius: 8, border: "none",
                                     background: currentView === view ? "#c026d3" : "#141416",
                                     color: currentView === view ? "#fff" : "#9ca3af",
@@ -1937,7 +1896,7 @@ export default function App() {
                                                         win.document.close();
                                                     }
                                                     setShowExportMenu(false);
-                                                }, style: { width: "100%", padding: "8px 12px", background: "none", border: "none", fontSize: 12, cursor: "pointer", textAlign: "left", borderRadius: 6, color: "#e0e0e5" }, onMouseOver: e => e.currentTarget.style.background = "#2a2a30", onMouseOut: e => e.currentTarget.style.background = "none", children: "\uD83D\uDCC4 PDF Storyboard" })] }))] }), _jsx("button", { onClick: handleRun, disabled: isRunning || nodes.length === 0, title: "Run All (topological order)", style: { display: "flex", alignItems: "center", gap: 6, padding: "8px 16px", borderRadius: 8, border: "none", background: isRunning ? "#2a2a30" : "#c026d3", color: isRunning ? "#6b6b75" : "#fff", fontSize: 12, fontWeight: 700, cursor: isRunning ? "not-allowed" : "pointer" }, children: isRunning ? "⏳ Running..." : "▶ Run All" })] }), currentView === "timeline" ? (_jsx(TimelineEditor, { assets: assets, onExportVideo: (clips) => {
+                                                }, style: { width: "100%", padding: "8px 12px", background: "none", border: "none", fontSize: 12, cursor: "pointer", textAlign: "left", borderRadius: 6, color: "#e0e0e5" }, onMouseOver: e => e.currentTarget.style.background = "#2a2a30", onMouseOut: e => e.currentTarget.style.background = "none", children: "\uD83D\uDCC4 PDF Storyboard" })] }))] }), _jsx("button", { onClick: handleRun, disabled: isRunning || nodes.length === 0, title: "Validar conex\u00F5es do canvas", style: { display: "flex", alignItems: "center", gap: 6, padding: "8px 16px", borderRadius: 8, border: "none", background: isRunning ? "#2a2a30" : "#c026d3", color: isRunning ? "#6b6b75" : "#fff", fontSize: 12, fontWeight: 700, cursor: isRunning ? "not-allowed" : "pointer" }, children: isRunning ? "Aguardando validação" : "Executar tarefa" })] }), currentView === "timeline" ? (_jsx(TimelineEditor, { assets: assets, onExportVideo: (clips) => {
                             if (clips.length === 0)
                                 return;
                             // MVP: open all video URLs in sequence / generate download links

@@ -71,7 +71,7 @@ app = FastAPI(title="OpenFlow API", version="0.1.0")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["http://localhost:3000"] if os.getenv("STUDIO_JOBS") == "1" else ["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -269,3 +269,14 @@ def create_asset(req: AssetCreate, user: User = Depends(get_current_user), db: S
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+# Opt-in only. Never enable a queue with the development JWT fallback.
+if os.getenv("STUDIO_JOBS") == "1":
+    if len(os.getenv("JWT_SECRET", "")) < 32:
+        raise RuntimeError("Set an independent JWT_SECRET before enabling jobs")
+    if __package__:
+        from .studio_jobs import register
+    else:
+        from studio_jobs import register
+    register(app, Base, engine, get_db, get_current_user, JWT_SECRET)

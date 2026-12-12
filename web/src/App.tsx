@@ -1,3 +1,4 @@
+function paidProvidersDisabled() { return true; }
 /**
  * OpenClaw — Visual AI Workflow Builder
  *
@@ -45,7 +46,7 @@ import { useNotifications, NotificationBell, NotificationPanel } from "./Notific
 import { useGenerationQueue, QueuePanel } from "./GenerationQueue";
 import { KeyboardShortcutsModal } from "./KeyboardShortcuts";
 import { parseAgentParams, APIDocsPanel } from "./AgentAPI";
-import { AnalyticsDashboard, UsageQuotasSection, ModelComparisonPanel, WorkflowStatsInline, trackWorkflowRun, incrementDailyUsage } from "./Analytics";
+import { AnalyticsDashboard, UsageQuotasSection, ModelComparisonPanel, WorkflowStatsInline } from "./Analytics";
 import { DashboardCardSkeleton as _DashboardCardSkeleton, AssetGridSkeleton as _AssetGridSkeleton, GenerationSpinner as _GenerationSpinner } from "./SkeletonLoaders";
 import { ThemeSelector } from "./ThemeEngine";
 import { DataManagementSection } from "./DataManagement";
@@ -1353,12 +1354,11 @@ export default function App() {
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
-  const [isRunning, setIsRunning] = useState(false);
-  const [falApiKey, setFalApiKey] = useState(() => localStorage.getItem("openflow_fal_key") || "148ec4ac-aafc-416b-9213-74cacdeefe5e:0dc2faa972e5762ba57fc758b2fd99e8");
+
+  const [falApiKey, setFalApiKey] = useState("");
   const [assets, setAssets] = useState<Asset[]>(() => getAssets());
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem("openflow_dark") === "true");
-  const [executionProgress, setExecutionProgress] = useState<{ current: number; total: number; currentNodeId: string | null; log: string[] } | null>(null);
-  const cancelRef = useRef(false);
+
   const [previewModal, setPreviewModal] = useState<{ url: string; type: "image" | "video" } | null>(null);
   // Undo/Redo
   const [undoStack, setUndoStack] = useState<Array<{ nodes: Node[]; edges: Edge[] }>>([]);
@@ -1495,6 +1495,10 @@ export default function App() {
   const runSingleNode = useCallback(async (nodeId: string) => {
     const node = nodes.find((n) => n.id === nodeId);
     if (!node) return;
+    if (paidProvidersDisabled()) {
+      addToast("Provedores pagos desativados.", "error");
+      return;
+    }
     const key = falApiKey;
 
     const def = node.data.def as NodeDef;
@@ -1770,113 +1774,7 @@ export default function App() {
     addToast(`Saved preset "${presetName}"!`, "success");
   }, [nodes, addToast]);
 
-  const handleRun = useCallback(async () => {
-    if (!falApiKey) { addToast("Enter your fal.ai API key in Settings!", "error"); return; }
-    localStorage.setItem("openflow_fal_key", falApiKey);
-    setIsRunning(true);
-    cancelRef.current = false;
-    pushUndo();
 
-    // Topological sort — include all nodes with a "model" input
-    const genNodes = nodes.filter((n) => {
-      const def = n.data.def as NodeDef;
-      return def.inputs.some((inp) => inp.name === "model");
-    });
-    const nodeIds = genNodes.map(n => n.id);
-    const inDegree: Record<string, number> = {};
-    const adj: Record<string, string[]> = {};
-    nodeIds.forEach(id => { inDegree[id] = 0; adj[id] = []; });
-    edges.forEach(e => {
-      if (nodeIds.includes(e.source) && nodeIds.includes(e.target)) {
-        adj[e.source].push(e.target);
-        inDegree[e.target] = (inDegree[e.target] || 0) + 1;
-      }
-    });
-    const queue = nodeIds.filter(id => inDegree[id] === 0);
-    const sorted: string[] = [];
-    while (queue.length) {
-      const id = queue.shift()!;
-      sorted.push(id);
-      for (const next of (adj[id] || [])) {
-        inDegree[next]--;
-        if (inDegree[next] === 0) queue.push(next);
-      }
-    }
-    nodeIds.forEach(id => { if (!sorted.includes(id)) sorted.push(id); });
-
-    // Track outputs for data flow
-    const outputMap: Record<string, string> = {};
-    const log: string[] = [];
-
-    for (let i = 0; i < sorted.length; i++) {
-      if (cancelRef.current) { log.push("⛔ Cancelled by user"); setExecutionProgress(prev => prev ? { ...prev, log: [...log] } : null); break; }
-      const nodeId = sorted[i];
-      const node = genNodes.find(n => n.id === nodeId);
-      if (!node) continue;
-      const def = node.data.def as NodeDef;
-
-      // Pass output from connected source nodes into this node's inputs
-      const incomingEdges = edges.filter(e => e.target === nodeId);
-      for (const edge of incomingEdges) {
-        const sourceUrl = outputMap[edge.source];
-        if (sourceUrl) {
-          // Find the source node to determine output type
-          const sourceNode = nodes.find(n => n.id === edge.source);
-          const sourceDef = sourceNode?.data.def as NodeDef | undefined;
-          const sourceOutputType = sourceDef?.outputs[0]?.type;
-
-          // Map source output to appropriate target input
-          if (sourceOutputType === "image" || sourceOutputType === "string") {
-            // Find the best input to fill: image_url, image, prompt, text, input
-            const imageInputs = ["image_url", "image", "source_url", "target_url"];
-            const textInputs = ["prompt", "text", "input"];
-            const targetInputNames = def.inputs.map(inp => inp.name);
-
-            if (sourceOutputType === "image") {
-              const imgField = imageInputs.find(f => targetInputNames.includes(f));
-              if (imgField) {
-                updateNodeValue(nodeId, imgField, sourceUrl);
-                log.push(`📎 Passed image from ${edge.source} → ${nodeId}.${imgField}`);
-              }
-            } else {
-              const txtField = textInputs.find(f => targetInputNames.includes(f));
-              if (txtField) {
-                updateNodeValue(nodeId, txtField, sourceUrl);
-                log.push(`📎 Passed text from ${edge.source} → ${nodeId}.${txtField}`);
-              }
-            }
-          }
-        }
-      }
-
-      setExecutionProgress({ current: i + 1, total: sorted.length, currentNodeId: nodeId, log: [...log] });
-      setNodeData(nodeId, { isExecuting: true });
-      log.push(`▶ Running ${def.name}...`);
-      setExecutionProgress({ current: i + 1, total: sorted.length, currentNodeId: nodeId, log: [...log] });
-
-      await runSingleNode(nodeId);
-
-      // Grab output URL from node data after run
-      setNodes(nds => {
-        const n = nds.find(nd => nd.id === nodeId);
-        if (n?.data.outputUrl) {
-          outputMap[nodeId] = n.data.outputUrl as string;
-          log.push(`✅ ${def.name} complete`);
-        } else if (n?.data.status && (n.data.status as string).startsWith("Error")) {
-          log.push(`❌ ${def.name} failed`);
-        }
-        return nds.map(nd => nd.id === nodeId ? { ...nd, data: { ...nd.data, isExecuting: false } } : nd);
-      });
-    }
-
-    setIsRunning(false);
-    setExecutionProgress(null);
-    if (!cancelRef.current) {
-      addToast("All nodes complete!", "success");
-      trackWorkflowRun(projectName || "untitled", 0, true);
-      incrementDailyUsage();
-    }
-  }, [nodes, edges, falApiKey, runSingleNode, addToast, pushUndo, setNodeData, updateNodeValue, setNodes]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -2116,6 +2014,64 @@ export default function App() {
   const [authPass, setAuthPass] = useState("");
   const BACKEND_URL = window.location.hostname === "localhost" ? "http://localhost:8000" : "/api";
   const apiHeaders = () => ({ "Content-Type": "application/json", "Authorization": `Bearer ${authToken}` });
+
+  const [jobStatus, setJobStatus] = useState("");
+  const [isRunning, setIsRunning] = useState(false);
+  const [refreshJobs, setRefreshJobs] = useState(0);
+  useEffect(() => {
+    setJobStatus("");
+    setIsRunning(false);
+    if (!authToken) return;
+    let stopped = false;
+    let timer: number;
+    async function readJob() {
+      try {
+        const response = await fetch(BACKEND_URL + "/studio/jobs/latest", {
+          headers: apiHeaders(), cache: "no-store", signal: AbortSignal.timeout(10000)
+        });
+        if (!response.ok) throw Error();
+        const job = await response.json();
+        if (stopped || !job) return;
+        const labels: Record<string, string> = {
+          queued: "Na fila · aguardando processamento",
+          running: "Validando conexões",
+          valid: "Conexões válidas · sem ciclos",
+          cycle: "Ciclo detectado nas conexões"
+        };
+        if (!Object.hasOwn(labels, job.state) || typeof job.id !== "string") throw Error();
+        setJobStatus("Validação " + job.id.slice(0, 8) + " · " + labels[job.state]);
+        const pending = ["queued", "running"].includes(job.state);
+        setIsRunning(pending);
+        if (pending) timer = window.setTimeout(readJob, 2500);
+      } catch {
+        if (!stopped) {
+          setJobStatus("Não foi possível consultar a fila. Verifique a sessão e a API.");
+          setIsRunning(false);
+        }
+      }
+    }
+    void readJob();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [authToken, BACKEND_URL, refreshJobs]);
+
+  const handleRun = async () => {
+    if (!authToken) return addToast("Entre na sua conta para validar o canvas.", "error");
+    if (isRunning) return;
+    const indices = new Map(nodes.map((n, i) => [n.id, i]));
+    setIsRunning(true);
+    try {
+      const response = await fetch(BACKEND_URL + "/studio/jobs", {
+        method: "POST", headers: apiHeaders(), signal: AbortSignal.timeout(10000),
+        body: JSON.stringify({count: nodes.length, edges: edges.map(e =>
+          [indices.get(e.source), indices.get(e.target)])})
+      });
+      if (response.status !== 202 && response.status !== 409) throw Error();
+    } catch {
+      addToast("Envio não confirmado. Confira o estado da fila.", "error");
+    } finally {
+      setRefreshJobs(n => n + 1);
+    }
+  };
 
   const loadProjects = useCallback(async () => {
     if (!authToken) return;
@@ -2367,7 +2323,7 @@ export default function App() {
           dangerouslySetInnerHTML={{ __html: SVG_ICONS.settings }} />
 
         {/* Run */}
-        <button title="Run workflow" onClick={handleRun} disabled={isRunning || nodes.length === 0}
+        <button title="Executar tarefa · validar conexões" onClick={handleRun} disabled={isRunning || nodes.length === 0}
           style={{ width: 38, height: 38, borderRadius: 10, border: "none", background: isRunning ? "#2a2a30" : "#c026d3", color: isRunning ? "#6b6b75" : "#0e0e10", cursor: isRunning ? "not-allowed" : "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
           dangerouslySetInnerHTML={{ __html: SVG_ICONS.run }} />
       </nav>
@@ -2622,20 +2578,7 @@ export default function App() {
             onClose={(i) => wsTabs.closeWorkspace(i)}
             onRename={(i, name) => wsTabs.renameWorkspace(i, name)}
           />
-          {/* Execution progress bar */}
-          {executionProgress && (
-            <div style={{ background: "#1a1a1f", borderBottom: "1px solid #2a2a30", padding: "8px 16px", display: "flex", alignItems: "center", gap: 12, flexShrink: 0 }}>
-              <div style={{ flex: 1 }}>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
-                  <span style={{ fontSize: 12, fontWeight: 600, color: "#f59e0b" }}>⏳ Running {executionProgress.current}/{executionProgress.total} nodes...</span>
-                  <button onClick={() => { cancelRef.current = true; }} style={{ padding: "4px 12px", background: "#ef4444", color: "#fff", border: "none", borderRadius: 6, fontSize: 11, fontWeight: 600, cursor: "pointer" }}>Cancel</button>
-                </div>
-                <div style={{ width: "100%", height: 4, background: "#2a2a30", borderRadius: 2, overflow: "hidden" }}>
-                  <div style={{ width: `${(executionProgress.current / executionProgress.total) * 100}%`, height: "100%", background: "linear-gradient(90deg, #c026d3, #f59e0b)", borderRadius: 2, transition: "width 0.3s" }} />
-                </div>
-              </div>
-            </div>
-          )}
+          {jobStatus && <div role="status" style={{padding: 10, color: "white", background: "#242430"}}>{jobStatus}</div>}
 
           {/* Top bar with view tabs */}
           <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 16px", background: "#0e0e10", borderBottom: "1px solid #1e1e22", flexShrink: 0 }}>
@@ -2770,9 +2713,9 @@ export default function App() {
                 </div>
               )}
             </div>
-            <button onClick={handleRun} disabled={isRunning || nodes.length === 0} title="Run All (topological order)"
+            <button onClick={handleRun} disabled={isRunning || nodes.length === 0} title="Validar conexões do canvas"
               style={{ display: "flex", alignItems: "center", gap: 6, padding: "8px 16px", borderRadius: 8, border: "none", background: isRunning ? "#2a2a30" : "#c026d3", color: isRunning ? "#6b6b75" : "#fff", fontSize: 12, fontWeight: 700, cursor: isRunning ? "not-allowed" : "pointer" }}>
-              {isRunning ? "⏳ Running..." : "▶ Run All"}
+              {isRunning ? "Aguardando validação" : "Executar tarefa"}
             </button>
           </div>
 
