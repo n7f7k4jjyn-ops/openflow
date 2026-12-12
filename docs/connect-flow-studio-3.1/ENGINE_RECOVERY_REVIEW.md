@@ -1,3 +1,5 @@
+> **ARQUIVO HISTÓRICO — NÃO É O ESCOPO ATUAL DO NOVO CONNECT FLOW STUDIO.** Este documento (10/12/2026) registrou auditorias e propostas relacionadas a motores de PSD de festas, V02, ZIKA e matrizes históricas. Em 12/12/2026 o proprietário confirmou que **Agenda V07, SMART ARTIST LAYOUT, cadastro V02→agenda, SKY/LAND, matrizes Verdant e regras de flyers pertencem ao projeto separado Studio Local WebApp (CFSL-MESTRE-001)**, não à instalação limpa OpenFlow do NOVO Studio. Conservar o texto original apenas como evidência histórica, sem executá-lo como backlog nem importar seus bancos, dados, contratos ou workflows. [Fronteiras de escopo aprovadas](../recovery/16_SCOPE_BOUNDARIES.md).
+
 # Forensic review — historical VERDANT_STUDIO production engine
 
 Review date: 2026-12-10
