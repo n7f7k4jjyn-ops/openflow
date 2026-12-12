@@ -44,3 +44,47 @@ flowchart LR
  AP --> DR["Drive outputs versionados"]
 ```
 **Contrato importante:** PREVIEW_GERAL não grava PSD final, PREVIEW_SELECTION não multiplica pastas; somente GENERATE_SELECTED/GerAR tudo autorizado gera saídas.
+
+## Arquitetura original — recuperação documental
+```mermaid
+flowchart TB
+ P["Painel Node local"] --> W["Worker Studio V02 / VERDANT_STUDIO"]
+ W --> E["studio-core + ag-psd + canvas"]
+ W --> A["Fontes, fotos e PSD MASTER"]
+ E --> C["PSD de trabalho + prévia"]
+ C --> F["Revisão/aprovação humana"]
+ F --> R["PSDs finais + PNG + FFmpeg Motion"]
+ R --> D["Arquivos/Drive"]
+```
+## Pontos de ruptura — transição incompleta
+```mermaid
+flowchart TB
+ OLD["Motor histórico no V02 / MOTION_ENGINE"] -. "Não portado" .-> NEW["OpenFlow React UI"]
+ NEW --> M["state React/localStorage"]
+ NEW -. "Sem contrato Studio 3.1" .-> API["FastAPI fragmentada"]
+ API --> S["SQLite (backend/main.py)"]
+ API --> T["memória server/app"]
+ API --> U["SQLite temporário api/index.py"]
+ OLD -. "Dependências Windows e PSD" .-> WP["worker Linux ausente"]
+```
+## Comunicação dos módulos — contrato alvo ainda não implantado
+```mermaid
+sequenceDiagram
+ participant O as Operador/UI
+ participant API as API autenticada
+ participant N as n8n
+ participant L as Worker local PSD/Video
+ participant G as Drive
+ O->>API: cadastrar evento / salvar revisão
+ API->>N: resolver IDs e agenda
+ N-->>API: manifesto de IDs (sem binários)
+ O->>API: executar prévia
+ API->>L: job de prévia não destrutiva
+ L-->>API: hash e URL temporária
+ API-->>O: prévia + pendências
+ O->>API: aprovar revisão
+ API->>L: job geração selecionada
+ L->>G: artefatos versionados
+ G-->>API: IDs + checksums
+ API-->>O: status e links
+```
