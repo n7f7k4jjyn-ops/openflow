@@ -1,0 +1,91 @@
+name: Homologação privada do Connect Flow Studio
+
+on:
+  push:
+    branches:
+      - dev/novo-job-20261212
+  pull_request:
+    branches:
+      - dev/novo-job-20261212
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt pytest
+      - name: Testes de API, autenticação, fila e dispatcher
+        run: pytest -q backend/test_studio_jobs.py backend/test_studio_security.py integrations/n8n/test_dispatch.py integrations/staging/test_private_preview.py
+      - name: Contrato do nó n8n
+        run: node integrations/n8n/check.cjs
+      - name: Prévia isolada com dados sintéticos
+        run: python integrations/staging/smoke.py
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Instalar dependências
+        working-directory: web
+        run: npm ci
+      - name: TypeScript
+        working-directory: web
+        run: npm run type-check
+      - name: ESLint
+        working-directory: web
+        run: npm run lint
+      - name: Build
+        working-directory: web
+        run: npm run build
+
+  browser-media:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar FFmpeg e dependências Python
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt playwright
+      - name: Instalar Chromium
+        run: |
+          python -m playwright install --with-deps chromium
+          CHROMIUM="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
+          sudo ln -sf "$CHROMIUM" /usr/bin/chromium
+      - name: Build do frontend
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+      - name: Renderização FFmpeg
+        run: python web/media_smoke.py
+      - name: Photopea com editor simulado
+        run: python web/photopea_smoke.py
+      - name: Integração do navegador com API e fila
+        run: python integrations/n8n/browser_smoke.py

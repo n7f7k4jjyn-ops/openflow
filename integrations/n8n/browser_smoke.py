@@ -67,6 +67,9 @@ with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
         assert server.poll() is None
         page.goto("http://127.0.0.1:3000/")
         page.wait_for_timeout(450)
+        landing_text = page.locator("body").inner_text()
+        assert "OpenFlow" in landing_text
+        assert "OpenClaw" not in landing_text
         page.get_by_text("Get started", exact=True).first.click()
         page.get_by_text("Skip", exact=True).click()
         page.get_by_text("Product Photo", exact=True).first.click()

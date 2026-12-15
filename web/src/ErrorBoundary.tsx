@@ -29,7 +29,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   render() {
     if (this.state.hasError) {
-      const issueUrl = `https://github.com/nikolateslasagent/openflow/issues/new?title=${encodeURIComponent("Bug: " + (this.state.error?.message || "Unknown error"))}&body=${encodeURIComponent("## Error\n```\n" + (this.state.error?.stack || "No stack") + "\n```\n\n## Steps to Reproduce\n1. \n\n## Browser\n" + navigator.userAgent)}`;
+      const issueUrl = `https://github.com/n7f7k4jjyn-ops/openflow/issues/new?title=${encodeURIComponent("Bug: " + (this.state.error?.message || "Unknown error"))}&body=${encodeURIComponent("## Error\n```\n" + (this.state.error?.stack || "No stack") + "\n```\n\n## Steps to Reproduce\n1. \n\n## Browser\n" + navigator.userAgent)}`;
 
       return (
         <div style={{

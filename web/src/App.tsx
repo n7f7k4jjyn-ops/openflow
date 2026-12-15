@@ -1,6 +1,6 @@
 function paidProvidersDisabled() { return true; }
 /**
- * OpenClaw — Visual AI Workflow Builder
+ * OpenFlow — Visual AI Workflow Builder
  *
  * Sprint 2: Dashboard, Asset Manager, Chat, Mini-Apps, New Node Types
  */
@@ -887,11 +887,11 @@ function LandingPage({ onEnter }: { onEnter: () => void }) {
       <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", padding: "60px 80px", maxWidth: 640, minWidth: 400 }}>
         <div style={{ position: "absolute", top: 0, left: 0, right: 0, padding: "24px 80px", display: "flex", alignItems: "center", justifyContent: "space-between", zIndex: 10 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <div style={{ width: 32, height: 32, borderRadius: "50%", background: "#c026d3", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 800, color: "#fff" }}>OC</div>
-            <span style={{ fontSize: 16, fontWeight: 700, letterSpacing: "-0.5px" }}>OpenClaw</span>
+            <div style={{ width: 32, height: 32, borderRadius: "50%", background: "#c026d3", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 800, color: "#fff" }}>OF</div>
+            <span style={{ fontSize: 16, fontWeight: 700, letterSpacing: "-0.5px" }}>OpenFlow</span>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 24 }}>
-            <a href="https://github.com/nikolateslasagent/openflow" target="_blank" rel="noopener" style={{ color: "#9ca3af", fontSize: 13, textDecoration: "none", fontWeight: 500 }}>GitHub</a>
+            <a href="https://github.com/n7f7k4jjyn-ops/openflow" target="_blank" rel="noopener" style={{ color: "#9ca3af", fontSize: 13, textDecoration: "none", fontWeight: 500 }}>GitHub</a>
             <button onClick={onEnter} style={{ padding: "8px 20px", borderRadius: 8, border: "1px solid #333", background: "transparent", color: "#fff", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>Get started</button>
           </div>
         </div>
@@ -918,7 +918,7 @@ function LandingPage({ onEnter }: { onEnter: () => void }) {
           </div>
           <div style={{ height: 360, display: "flex", alignItems: "center", justifyContent: "center", background: "linear-gradient(180deg, #0e0e12 0%, #141418 100%)" }}>
             <div style={{ textAlign: "center" }}>
-              <div style={{ width: 48, height: 48, borderRadius: "50%", background: "#c026d3", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18, fontWeight: 800, margin: "0 auto 16px", color: "#fff" }}>OC</div>
+              <div style={{ width: 48, height: 48, borderRadius: "50%", background: "#c026d3", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18, fontWeight: 800, margin: "0 auto 16px", color: "#fff" }}>OF</div>
               <div style={{ fontSize: 14, color: "#6b7280", fontWeight: 500 }}>Your workspace awaits</div>
               <div style={{ fontSize: 11, color: "#4b5563", marginTop: 4 }}>18 image models · 14 video models · unlimited creativity</div>
             </div>
@@ -2226,7 +2226,7 @@ export default function App() {
       <nav aria-label="Main toolbar" role="navigation" style={{ width: 56, background: "#0e0e10", display: "flex", flexDirection: "column", alignItems: "center", paddingTop: 16, paddingBottom: 16, flexShrink: 0, zIndex: 20 }}>
         {/* Logo */}
         <div style={{ width: 36, height: 36, borderRadius: "50%", background: "#c026d3", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 800, color: "#0e0e10", marginBottom: 24, cursor: "pointer", letterSpacing: "-0.5px" }}
-          title="OpenClaw" onClick={() => { setActivePanel(null); setCurrentView("dashboard"); }}>OF</div>
+          title="OpenFlow" onClick={() => { setActivePanel(null); setCurrentView("dashboard"); }}>OF</div>
 
         {/* Dashboard */}
         <button title="Dashboard" onClick={() => { setCurrentView("dashboard"); setActivePanel(null); }}
@@ -2517,7 +2517,7 @@ export default function App() {
               <div style={{ fontSize: 10, fontWeight: 600, color: "#9ca3af", textTransform: "uppercase", letterSpacing: "0.8px", marginTop: 16, marginBottom: 6 }}>About</div>
               <div style={{ fontSize: 11, color: "#6b7280", lineHeight: 1.8 }}>
                 OpenFlow v1.0 — Open Source<br />
-                <a href="https://github.com/nikolateslasagent/openflow" target="_blank" rel="noopener" style={{ color: "#c026d3", textDecoration: "none" }}>GitHub</a> · <a href="https://openflow-docs.vercel.app" target="_blank" rel="noopener" style={{ color: "#c026d3", textDecoration: "none" }}>Docs</a>
+                <a href="https://github.com/n7f7k4jjyn-ops/openflow" target="_blank" rel="noopener" style={{ color: "#c026d3", textDecoration: "none" }}>GitHub</a> · <a href="https://openflow-docs.vercel.app" target="_blank" rel="noopener" style={{ color: "#c026d3", textDecoration: "none" }}>Docs</a>
               </div>
 
               <div style={{ fontSize: 10, color: "#c4c4c8", marginTop: 16 }}>{nodes.length} nodes · {edges.length} connections</div>

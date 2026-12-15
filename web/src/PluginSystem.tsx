@@ -92,7 +92,7 @@ export function PluginsSection() {
 
       <div style={{ marginTop: 12, padding: "10px 12px", background: "var(--of-input-bg, #f5f5f7)", borderRadius: 10, fontSize: 11, color: "var(--of-muted-text, #6b7280)", lineHeight: 1.6 }}>
         <strong>Plugin API</strong> — Community plugins coming soon.{" "}
-        <a href="https://github.com/nikolateslasagent/openflow/wiki/Plugin-API" target="_blank" rel="noopener" style={{ color: "var(--of-accent, #c026d3)", textDecoration: "none", fontWeight: 600 }}>
+        <a href="https://github.com/n7f7k4jjyn-ops/openflow/wiki/Plugin-API" target="_blank" rel="noopener" style={{ color: "var(--of-accent, #c026d3)", textDecoration: "none", fontWeight: 600 }}>
           View Docs →
         </a>
       </div>
