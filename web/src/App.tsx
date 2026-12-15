@@ -2013,6 +2013,10 @@ export default function App() {
   const [authToken, setAuthToken] = useState(() => localStorage.getItem("openflow_token") || "");
   const [authUsername, setAuthUsername] = useState("cflow");
   const [authPass, setAuthPass] = useState("");
+  const [bootstrapToken, setBootstrapToken] = useState(() => {
+    const match = window.location.hash.match(/^#setup=([A-Za-z0-9_-]+)$/);
+    return match?.[1] || "";
+  });
   const BACKEND_URL = "/api";
   const apiHeaders = () => ({ "Content-Type": "application/json", "Authorization": `Bearer ${authToken}` });
 
@@ -2034,6 +2038,11 @@ export default function App() {
         const response = await fetch(BACKEND_URL + "/studio/jobs/latest", {
           headers: apiHeaders(), cache: "no-store", signal: AbortSignal.timeout(10000)
         });
+        if (response.status === 401) {
+          localStorage.removeItem("openflow_token");
+          setAuthToken("");
+          return;
+        }
         if (!response.ok) throw Error();
         const job = await response.json();
         failures = 0;
@@ -2103,6 +2112,30 @@ export default function App() {
       if (data.token) { setAuthToken(data.token); localStorage.setItem("openflow_token", data.token); }
       else alert(data.detail || "Auth failed");
     } catch { alert("Backend not reachable"); }
+  };
+
+
+  const handleBootstrapPassword = async () => {
+    if (!bootstrapToken || authPass.length < 12) return;
+    try {
+      const res = await fetch(`${BACKEND_URL}/auth/bootstrap-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: bootstrapToken, password: authPass }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.token) {
+        alert(data.detail || "Não foi possível configurar a senha inicial.");
+        return;
+      }
+      setAuthToken(data.token);
+      localStorage.setItem("openflow_token", data.token);
+      setBootstrapToken("");
+      setAuthPass("");
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    } catch {
+      alert("Não foi possível conectar à API do Studio.");
+    }
   };
 
   const saveProject = async () => {
@@ -2214,6 +2247,32 @@ export default function App() {
     setEdges(newEdges);
     setCurrentView("canvas");
   }, [setNodes, setEdges, updateNodeValue]);
+
+  // Require authentication before exposing the OpenFlow workspace.
+  if (!authToken) {
+    return (
+      <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24, background: "#f0f0f2", fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }}>
+        <section style={{ width: "min(100%, 420px)", background: "#fff", border: "1px solid #e5e7eb", borderRadius: 18, padding: 32, boxShadow: "0 12px 36px rgba(17, 24, 39, 0.08)" }}>
+          <div style={{ width: 42, height: 42, borderRadius: 14, background: "#c026d3", color: "#0e0e10", display: "grid", placeItems: "center", fontWeight: 800, marginBottom: 22 }}>OF</div>
+          <div style={{ fontSize: 11, color: "#9ca3af", fontWeight: 700, letterSpacing: "1.2px", marginBottom: 8 }}>OPENFLOW · CONNECT SCOPE</div>
+          <h1 style={{ fontSize: 27, lineHeight: 1.2, color: "#111827", margin: "0 0 8px", letterSpacing: "-0.7px" }}>{bootstrapToken ? "Definir senha inicial" : "Connect Flow Studio"}</h1>
+          <p style={{ fontSize: 13, lineHeight: 1.5, color: "#6b7280", margin: "0 0 26px" }}>{bootstrapToken ? "Defina sua senha temporária para ativar o acesso privado." : "Entre para acessar seu ambiente de criação."}</p>
+          <label htmlFor="cflow-username" style={{ display: "block", fontSize: 11, fontWeight: 600, color: "#4b5563", marginBottom: 6 }}>Nome de usuário</label>
+          <input id="cflow-username" value="cflow" readOnly
+            style={{ width: "100%", background: "#f9fafb", border: "1px solid #e5e7eb", borderRadius: 9, fontSize: 13, padding: "11px 12px", outline: "none", marginBottom: 14, boxSizing: "border-box", color: "#111827" }} />
+          <label htmlFor="cflow-password" style={{ display: "block", fontSize: 11, fontWeight: 600, color: "#4b5563", marginBottom: 6 }}>{bootstrapToken ? "Nova senha temporária" : "Senha"}</label>
+          <input id="cflow-password" value={authPass} onChange={e => setAuthPass(e.target.value)} type="password" autoComplete={bootstrapToken ? "new-password" : "current-password"}
+            onKeyDown={e => { if (e.key === "Enter") void (bootstrapToken ? handleBootstrapPassword() : handleAuth("login")); }}
+            style={{ width: "100%", background: "#f9fafb", border: "1px solid #e5e7eb", borderRadius: 9, fontSize: 13, padding: "11px 12px", outline: "none", marginBottom: 18, boxSizing: "border-box", color: "#111827" }} />
+          <button onClick={() => void (bootstrapToken ? handleBootstrapPassword() : handleAuth("login"))} disabled={!authPass || (!!bootstrapToken && authPass.length < 12)}
+            style={{ width: "100%", padding: "12px 14px", background: "#c026d3", color: "#fff", border: "none", borderRadius: 9, fontSize: 13, fontWeight: 700, cursor: !authPass || (!!bootstrapToken && authPass.length < 12) ? "not-allowed" : "pointer", opacity: !authPass || (!!bootstrapToken && authPass.length < 12) ? 0.55 : 1 }}>
+            {bootstrapToken ? "Salvar senha e entrar" : "Entrar no Studio"}
+          </button>
+          {bootstrapToken && <div style={{ marginTop: 10, fontSize: 11, color: "#9ca3af", textAlign: "center" }}>Link de uso único · senha com mínimo de 12 caracteres</div>}
+        </section>
+      </div>
+    );
+  }
 
   if (showLanding) {
     return <LandingPage onEnter={() => setShowLanding(false)} />;

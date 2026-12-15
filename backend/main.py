@@ -63,6 +63,14 @@ class Asset(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
+class StudioBootstrapToken(Base):
+    __tablename__ = "studio_bootstrap_tokens"
+    id = Column(Integer, primary_key=True)
+    token_hash = Column(String, unique=True, nullable=False)
+    expires_at = Column(Integer, nullable=False)
+    used_at = Column(DateTime, nullable=True)
+
+
 # Migrate the empty first-install email column to username without touching user data.
 with engine.begin() as connection:
     users_table = connection.exec_driver_sql(
@@ -181,6 +189,11 @@ class AuthRequest(BaseModel):
     password: str = Field(min_length=12, max_length=128)
 
 
+class BootstrapPasswordRequest(BaseModel):
+    token: str = Field(min_length=32, max_length=128)
+    password: str = Field(min_length=12, max_length=128)
+
+
 @app.post("/auth/signup")
 def signup(req: AuthRequest, db: Session = Depends(get_db)):
     # Production can opt into a race-safe first-account bootstrap.
@@ -206,6 +219,51 @@ def login(req: AuthRequest, db: Session = Depends(get_db)):
     if not user or not _verify_password(req.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid credentials")
     return {"token": _create_token(user.id, user.username), "user_id": user.id, "username": user.username}
+
+
+@app.post("/auth/bootstrap-password")
+def bootstrap_password(req: BootstrapPasswordRequest, db: Session = Depends(get_db)):
+    # One-time, short-lived recovery for the first cflow account only.
+    if os.getenv("STUDIO_SIGNUP_MODE") != "first_user_only":
+        raise HTTPException(status_code=404, detail="Bootstrap unavailable")
+    token_hash = hashlib.sha256(req.token.encode()).hexdigest()
+    bootstrap = db.query(StudioBootstrapToken).filter(
+        StudioBootstrapToken.token_hash == token_hash,
+        StudioBootstrapToken.used_at.is_(None),
+    ).first()
+    now = int(time.time())
+    if not bootstrap or bootstrap.expires_at < now:
+        raise HTTPException(status_code=403, detail="Invalid or expired setup link")
+    users = db.query(User).all()
+    if len(users) != 1 or users[0].username != "cflow":
+        raise HTTPException(status_code=403, detail="Initial account state changed")
+    if db.query(Project).count() or db.query(Asset).count():
+        raise HTTPException(status_code=403, detail="Account already contains data")
+    tables = {
+        row[0] for row in db.execute(
+            text("SELECT name FROM sqlite_master WHERE type='table'")
+        ).all()
+    }
+    for table_name in ("studio_canvas_jobs", "studio_job_receipts", "studio_jobs"):
+        if table_name in tables and db.execute(
+            text(f"SELECT COUNT(*) FROM {table_name}")
+        ).scalar_one():
+            raise HTTPException(status_code=403, detail="Studio jobs already exist")
+    claimed = db.execute(
+        text("UPDATE studio_bootstrap_tokens SET used_at = :used_at WHERE id = :id AND used_at IS NULL AND expires_at >= :now"),
+        {"used_at": datetime.utcnow(), "id": bootstrap.id, "now": now},
+    )
+    if claimed.rowcount != 1:
+        db.rollback()
+        raise HTTPException(status_code=403, detail="Setup link already used or expired")
+    user = users[0]
+    user.password_hash = _hash_password(req.password)
+    db.commit()
+    return {
+        "token": _create_token(user.id, user.username),
+        "user_id": user.id,
+        "username": user.username,
+    }
 
 
 # ---------------------------------------------------------------------------
