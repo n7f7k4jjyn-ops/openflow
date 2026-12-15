@@ -46,3 +46,23 @@ def test_serverless_providers_blocked(tmp_path, monkeypatch):
             },
         )
         assert "access-control-allow-origin" not in response.headers
+
+
+def test_signup_is_one_time_bootstrap(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("JWT_SECRET", secrets.token_hex(32))
+    monkeypatch.delenv("STUDIO_JOBS", raising=False)
+    monkeypatch.setenv("STUDIO_SIGNUP_MODE", "first_user_only")
+    app = runpy.run_path(str(ROOT / "backend/main.py"))["app"]
+    with TestClient(app) as client:
+        first = client.post(
+            "/auth/signup",
+            json={"email": "owner@example.invalid", "password": secrets.token_hex(24)},
+        )
+        assert first.status_code == 200
+        assert first.json().get("token")
+        second = client.post(
+            "/auth/signup",
+            json={"email": "another@example.invalid", "password": secrets.token_hex(24)},
+        )
+        assert second.status_code == 403

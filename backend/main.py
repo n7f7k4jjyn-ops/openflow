@@ -11,7 +11,7 @@ from typing import Optional
 from fastapi import FastAPI, HTTPException, Depends, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from sqlalchemy import create_engine, Column, Integer, String, Text, DateTime, ForeignKey
+from sqlalchemy import create_engine, Column, Integer, String, Text, DateTime, ForeignKey, text
 from sqlalchemy.orm import declarative_base, sessionmaker, Session
 
 # ---------------------------------------------------------------------------
@@ -161,7 +161,14 @@ class AuthRequest(BaseModel):
 
 @app.post("/auth/signup")
 def signup(req: AuthRequest, db: Session = Depends(get_db)):
+    # Production can opt into a race-safe first-account bootstrap.
+    if os.getenv("STUDIO_SIGNUP_MODE") == "first_user_only":
+        db.execute(text("BEGIN IMMEDIATE"))
+        if db.query(User).count() > 0:
+            db.rollback()
+            raise HTTPException(status_code=403, detail="Initial registration is closed")
     if db.query(User).filter(User.email == req.email).first():
+        db.rollback()
         raise HTTPException(status_code=400, detail="Email already registered")
     user = User(email=req.email, password_hash=_hash_password(req.password))
     db.add(user)
