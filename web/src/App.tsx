@@ -2011,7 +2011,7 @@ export default function App() {
   const [projectName, setProjectName] = useState("Untitled");
   const [projectsList, setProjectsList] = useState<Array<{id: number; name: string; workflow_json: string; updated_at: string}>>([]);
   const [authToken, setAuthToken] = useState(() => localStorage.getItem("openflow_token") || "");
-  const [authEmail, setAuthEmail] = useState("");
+  const [authUsername, setAuthUsername] = useState("cflow");
   const [authPass, setAuthPass] = useState("");
   const BACKEND_URL = "/api";
   const apiHeaders = () => ({ "Content-Type": "application/json", "Authorization": `Bearer ${authToken}` });
@@ -2097,7 +2097,7 @@ export default function App() {
     try {
       const res = await fetch(`${BACKEND_URL}/auth/${mode}`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: authEmail, password: authPass }),
+        body: JSON.stringify({ username: authUsername, password: authPass }),
       });
       const data = await res.json();
       if (data.token) { setAuthToken(data.token); localStorage.setItem("openflow_token", data.token); }
@@ -2421,15 +2421,18 @@ export default function App() {
               <div style={{ fontSize: 13, fontWeight: 600, color: "#1a1a1a", marginBottom: 16 }}>📁 Projects</div>
               {!authToken ? (
                 <div>
-                  <div style={{ fontSize: 10, fontWeight: 600, color: "#9ca3af", marginBottom: 6 }}>LOGIN / SIGNUP</div>
-                  <input placeholder="Email" value={authEmail} onChange={e => setAuthEmail(e.target.value)}
+                  <div style={{ fontSize: 10, fontWeight: 600, color: "#9ca3af", marginBottom: 6 }}>ACESSO AO STUDIO</div>
+                  <input placeholder="Nome de usuário" value={authUsername} onChange={e => setAuthUsername(e.target.value)}
+                    autoCapitalize="none" autoComplete="username"
                     style={{ width: "100%", background: "#f5f5f7", border: "none", borderRadius: 8, fontSize: 12, padding: "8px 12px", outline: "none", marginBottom: 6, boxSizing: "border-box" }} />
-                  <input placeholder="Password" type="password" value={authPass} onChange={e => setAuthPass(e.target.value)}
+                  <input placeholder="Senha (mínimo 12 caracteres)" type="password" value={authPass} onChange={e => setAuthPass(e.target.value)}
+                    autoComplete="current-password"
                     style={{ width: "100%", background: "#f5f5f7", border: "none", borderRadius: 8, fontSize: 12, padding: "8px 12px", outline: "none", marginBottom: 8, boxSizing: "border-box" }} />
                   <div style={{ display: "flex", gap: 6 }}>
-                    <button onClick={() => handleAuth("login")} style={{ flex: 1, padding: "8px", background: "#c026d3", color: "#fff", border: "none", borderRadius: 8, fontSize: 11, fontWeight: 600, cursor: "pointer" }}>Login</button>
-                    <button onClick={() => handleAuth("signup")} style={{ flex: 1, padding: "8px", background: "#f5f5f7", color: "#1a1a1a", border: "1px solid #ebebee", borderRadius: 8, fontSize: 11, fontWeight: 600, cursor: "pointer" }}>Sign Up</button>
+                    <button onClick={() => handleAuth("login")} style={{ flex: 1, padding: "8px", background: "#c026d3", color: "#fff", border: "none", borderRadius: 8, fontSize: 11, fontWeight: 600, cursor: "pointer" }}>Entrar</button>
+                    <button onClick={() => handleAuth("signup")} style={{ flex: 1, padding: "8px", background: "#f5f5f7", color: "#1a1a1a", border: "1px solid #ebebee", borderRadius: 8, fontSize: 11, fontWeight: 600, cursor: "pointer" }}>Criar conta</button>
                   </div>
+                  <div style={{ fontSize: 10, color: "#9ca3af", marginTop: 7 }}>Cadastro inicial disponível somente para a primeira conta.</div>
                 </div>
               ) : (
                 <div>

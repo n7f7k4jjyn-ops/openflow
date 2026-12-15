@@ -10,7 +10,7 @@ from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Depends, Header
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import create_engine, Column, Integer, String, Text, DateTime, ForeignKey, text
 from sqlalchemy.orm import declarative_base, sessionmaker, Session
 
@@ -37,7 +37,7 @@ JWT_EXPIRY_HOURS = 72
 class User(Base):
     __tablename__ = "users"
     id = Column(Integer, primary_key=True, index=True)
-    email = Column(String, unique=True, index=True, nullable=False)
+    username = Column(String, unique=True, index=True, nullable=False)
     password_hash = Column(String, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
 
@@ -62,6 +62,28 @@ class Asset(Base):
     metadata_json = Column(Text, default="{}")
     created_at = Column(DateTime, default=datetime.utcnow)
 
+
+# Migrate the empty first-install email column to username without touching user data.
+with engine.begin() as connection:
+    users_table = connection.exec_driver_sql(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='users'"
+    ).first()
+    if users_table:
+        columns = {
+            row[1] for row in connection.exec_driver_sql("PRAGMA table_info(users)")
+        }
+        if "email" in columns and "username" not in columns:
+            existing_users = connection.exec_driver_sql(
+                "SELECT COUNT(*) FROM users"
+            ).scalar_one()
+            if existing_users:
+                raise RuntimeError(
+                    "Username migration stopped: existing accounts require explicit review"
+                )
+            connection.exec_driver_sql(
+                "ALTER TABLE users RENAME COLUMN email TO username"
+            )
+            connection.exec_driver_sql("DROP INDEX IF EXISTS ix_users_email")
 
 Base.metadata.create_all(bind=engine)
 
@@ -106,10 +128,10 @@ def _verify_password(password: str, stored: str) -> bool:
     return hmac.compare_digest(dk, hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 100_000))
 
 
-def _create_token(user_id: int, email: str) -> str:
+def _create_token(user_id: int, username: str) -> str:
     payload = {
         "sub": user_id,
-        "email": email,
+        "username": username,
         "exp": int(time.time()) + JWT_EXPIRY_HOURS * 3600,
     }
     # Manual JWT (avoid pyjwt import issues)
@@ -155,8 +177,8 @@ def get_current_user(authorization: Optional[str] = Header(None), db: Session = 
 # ---------------------------------------------------------------------------
 
 class AuthRequest(BaseModel):
-    email: str
-    password: str
+    username: str = Field(min_length=3, max_length=32, pattern=r"^[a-z0-9][a-z0-9_-]*$")
+    password: str = Field(min_length=12, max_length=128)
 
 
 @app.post("/auth/signup")
@@ -167,22 +189,23 @@ def signup(req: AuthRequest, db: Session = Depends(get_db)):
         if db.query(User).count() > 0:
             db.rollback()
             raise HTTPException(status_code=403, detail="Initial registration is closed")
-    if db.query(User).filter(User.email == req.email).first():
+    username = req.username.strip().lower()
+    if db.query(User).filter(User.username == username).first():
         db.rollback()
-        raise HTTPException(status_code=400, detail="Email already registered")
-    user = User(email=req.email, password_hash=_hash_password(req.password))
+        raise HTTPException(status_code=400, detail="Username already registered")
+    user = User(username=username, password_hash=_hash_password(req.password))
     db.add(user)
     db.commit()
     db.refresh(user)
-    return {"token": _create_token(user.id, user.email), "user_id": user.id}
+    return {"token": _create_token(user.id, user.username), "user_id": user.id, "username": user.username}
 
 
 @app.post("/auth/login")
 def login(req: AuthRequest, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == req.email).first()
+    user = db.query(User).filter(User.username == req.username.strip().lower()).first()
     if not user or not _verify_password(req.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid credentials")
-    return {"token": _create_token(user.id, user.email), "user_id": user.id}
+    return {"token": _create_token(user.id, user.username), "user_id": user.id, "username": user.username}
 
 
 # ---------------------------------------------------------------------------

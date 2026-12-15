@@ -55,14 +55,21 @@ def test_signup_is_one_time_bootstrap(tmp_path, monkeypatch):
     monkeypatch.setenv("STUDIO_SIGNUP_MODE", "first_user_only")
     app = runpy.run_path(str(ROOT / "backend/main.py"))["app"]
     with TestClient(app) as client:
+        password = secrets.token_hex(24)
         first = client.post(
             "/auth/signup",
-            json={"email": "owner@example.invalid", "password": secrets.token_hex(24)},
+            json={"username": "cflow", "password": password},
         )
         assert first.status_code == 200
         assert first.json().get("token")
+        login = client.post(
+            "/auth/login",
+            json={"username": "cflow", "password": password},
+        )
+        assert login.status_code == 200
+        assert login.json().get("token")
         second = client.post(
             "/auth/signup",
-            json={"email": "another@example.invalid", "password": secrets.token_hex(24)},
+            json={"username": "another-user", "password": password},
         )
         assert second.status_code == 403

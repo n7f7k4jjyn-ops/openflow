@@ -29,7 +29,7 @@ def setup(tmp_path, monkeypatch):
 
     def signup(name):
         token = client.post(
-            "/auth/signup", json={"email": name, "password": secrets.token_hex()}
+            "/auth/signup", json={"username": f"test-{name}", "password": secrets.token_hex(24)}
         ).json()["token"]
         return {"Authorization": "Bearer " + token}
 
