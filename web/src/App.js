@@ -879,7 +879,7 @@ function HistoryPanel({ onRerun }) {
 // Main App
 // ---------------------------------------------------------------------------
 export default function App() {
-    const [showLanding, setShowLanding] = useState(true);
+    const [showLanding, setShowLanding] = useState(false);
     const [currentView, setCurrentView] = useState("dashboard");
     const [showExportMenu, setShowExportMenu] = useState(false);
     const [nodes, setNodes, onNodesChange] = useNodesState([]);
@@ -1556,6 +1556,10 @@ export default function App() {
     const [authToken, setAuthToken] = useState(() => localStorage.getItem("openflow_token") || "");
     const [authUsername, setAuthUsername] = useState("cflow");
     const [authPass, setAuthPass] = useState("");
+    const [bootstrapToken, setBootstrapToken] = useState(() => {
+        const match = window.location.hash.match(/^#setup=([A-Za-z0-9_-]+)$/);
+        return match?.[1] || "";
+    });
     const BACKEND_URL = "/api";
     const apiHeaders = () => ({ "Content-Type": "application/json", "Authorization": `Bearer ${authToken}` });
     const [saveReceipt, setSaveReceipt] = useState(false);
@@ -1577,6 +1581,11 @@ export default function App() {
                 const response = await fetch(BACKEND_URL + "/studio/jobs/latest", {
                     headers: apiHeaders(), cache: "no-store", signal: AbortSignal.timeout(10000)
                 });
+                if (response.status === 401) {
+                    localStorage.removeItem("openflow_token");
+                    setAuthToken("");
+                    return;
+                }
                 if (!response.ok)
                     throw Error();
                 const job = await response.json();
@@ -1654,14 +1663,41 @@ export default function App() {
             });
             const data = await res.json();
             if (data.token) {
+                setShowLanding(false);
                 setAuthToken(data.token);
                 localStorage.setItem("openflow_token", data.token);
+                setAuthPass("");
             }
             else
                 alert(data.detail || "Auth failed");
         }
         catch {
             alert("Backend not reachable");
+        }
+    };
+    const handleBootstrapPassword = async () => {
+        if (!bootstrapToken || authPass.length < 12)
+            return;
+        try {
+            const res = await fetch(`${BACKEND_URL}/auth/bootstrap-password`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ token: bootstrapToken, password: authPass }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data.token) {
+                alert(data.detail || "Não foi possível configurar a senha inicial.");
+                return;
+            }
+            setShowLanding(false);
+            setAuthToken(data.token);
+            localStorage.setItem("openflow_token", data.token);
+            setBootstrapToken("");
+            setAuthPass("");
+            window.history.replaceState(null, "", window.location.pathname + window.location.search);
+        }
+        catch {
+            alert("Não foi possível conectar à API do Studio.");
         }
     };
     const saveProject = async () => {
@@ -1785,6 +1821,11 @@ export default function App() {
         setEdges(newEdges);
         setCurrentView("canvas");
     }, [setNodes, setEdges, updateNodeValue]);
+    // Require authentication before exposing the OpenFlow workspace.
+    if (!authToken) {
+        return (_jsx("div", { style: { minHeight: "100vh", display: "grid", placeItems: "center", padding: 24, background: "#0a0a0b", fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }, children: _jsxs("section", { style: { width: "min(100%, 420px)", background: "#1a1a1f", border: "1px solid #2a2a30", borderRadius: 12, padding: 32, boxShadow: "0 25px 80px rgba(0,0,0,0.5)", color: "#fff" }, children: [_jsx("div", { style: { width: 42, height: 42, borderRadius: "50%", background: "#c026d3", color: "#fff", display: "grid", placeItems: "center", fontWeight: 800, marginBottom: 22 }, children: "OF" }), _jsx("div", { style: { fontSize: 11, color: "#9ca3af", fontWeight: 700, letterSpacing: "1.2px", marginBottom: 8 }, children: "OPENFLOW \u00B7 CONNECT SCOPE" }), _jsx("h1", { style: { fontSize: 27, lineHeight: 1.2, color: "#fff", margin: "0 0 8px", letterSpacing: "-0.7px" }, children: bootstrapToken ? "Definir senha inicial" : "Connect Flow Studio" }), _jsx("p", { style: { fontSize: 13, lineHeight: 1.5, color: "#9ca3af", margin: "0 0 26px" }, children: bootstrapToken ? "Use a senha temporária que você já definiu para ativar seu acesso privado." : "Entre para acessar seu ambiente de criação." }), _jsx("label", { htmlFor: "cflow-username", style: { display: "block", fontSize: 11, fontWeight: 600, color: "#d1d5db", marginBottom: 6 }, children: "Nome de usu\u00E1rio" }), _jsx("input", { id: "cflow-username", value: "cflow", readOnly: true, style: { width: "100%", background: "#0e0e10", border: "1px solid #333", borderRadius: 9, fontSize: 13, padding: "11px 12px", outline: "none", marginBottom: 14, boxSizing: "border-box", color: "#fff" } }), _jsx("label", { htmlFor: "cflow-password", style: { display: "block", fontSize: 11, fontWeight: 600, color: "#d1d5db", marginBottom: 6 }, children: bootstrapToken ? "Senha temporária" : "Senha" }), _jsx("input", { id: "cflow-password", value: authPass, onChange: e => setAuthPass(e.target.value), type: "password", autoComplete: bootstrapToken ? "new-password" : "current-password", onKeyDown: e => { if (e.key === "Enter")
+                            void (bootstrapToken ? handleBootstrapPassword() : handleAuth("login")); }, style: { width: "100%", background: "#0e0e10", border: "1px solid #333", borderRadius: 9, fontSize: 13, padding: "11px 12px", outline: "none", marginBottom: 18, boxSizing: "border-box", color: "#fff" } }), _jsx("button", { onClick: () => void (bootstrapToken ? handleBootstrapPassword() : handleAuth("login")), disabled: !authPass || (!!bootstrapToken && authPass.length < 12), style: { width: "100%", padding: "12px 14px", background: "#fff", color: "#0a0a0b", border: "none", borderRadius: 9, fontSize: 13, fontWeight: 700, cursor: !authPass || (!!bootstrapToken && authPass.length < 12) ? "not-allowed" : "pointer", opacity: !authPass || (!!bootstrapToken && authPass.length < 12) ? 0.55 : 1 }, children: bootstrapToken ? "Ativar acesso e entrar" : "Entrar no Studio" }), bootstrapToken && _jsx("div", { style: { marginTop: 10, fontSize: 11, color: "#9ca3af", textAlign: "center" }, children: "Link de uso \u00FAnico \u00B7 senha com m\u00EDnimo de 12 caracteres" })] }) }));
+    }
     if (showLanding) {
         return _jsx(LandingPage, { onEnter: () => setShowLanding(false) });
     }

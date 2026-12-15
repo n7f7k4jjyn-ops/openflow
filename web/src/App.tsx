@@ -1350,7 +1350,7 @@ function HistoryPanel({ onRerun }: { onRerun: (record: { model: string; prompt: 
 // ---------------------------------------------------------------------------
 
 export default function App() {
-  const [showLanding, setShowLanding] = useState(true);
+  const [showLanding, setShowLanding] = useState(false);
   const [currentView, setCurrentView] = useState<"dashboard" | "canvas" | "assets" | "storyboard" | "timeline">("dashboard");
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
@@ -2109,7 +2109,12 @@ export default function App() {
         body: JSON.stringify({ username: authUsername, password: authPass }),
       });
       const data = await res.json();
-      if (data.token) { setAuthToken(data.token); localStorage.setItem("openflow_token", data.token); }
+      if (data.token) {
+        setShowLanding(false);
+        setAuthToken(data.token);
+        localStorage.setItem("openflow_token", data.token);
+        setAuthPass("");
+      }
       else alert(data.detail || "Auth failed");
     } catch { alert("Backend not reachable"); }
   };
@@ -2128,6 +2133,7 @@ export default function App() {
         alert(data.detail || "Não foi possível configurar a senha inicial.");
         return;
       }
+      setShowLanding(false);
       setAuthToken(data.token);
       localStorage.setItem("openflow_token", data.token);
       setBootstrapToken("");
@@ -2251,22 +2257,22 @@ export default function App() {
   // Require authentication before exposing the OpenFlow workspace.
   if (!authToken) {
     return (
-      <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24, background: "#f0f0f2", fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }}>
-        <section style={{ width: "min(100%, 420px)", background: "#fff", border: "1px solid #e5e7eb", borderRadius: 18, padding: 32, boxShadow: "0 12px 36px rgba(17, 24, 39, 0.08)" }}>
-          <div style={{ width: 42, height: 42, borderRadius: 14, background: "#c026d3", color: "#0e0e10", display: "grid", placeItems: "center", fontWeight: 800, marginBottom: 22 }}>OF</div>
+      <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24, background: "#0a0a0b", fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }}>
+        <section style={{ width: "min(100%, 420px)", background: "#1a1a1f", border: "1px solid #2a2a30", borderRadius: 12, padding: 32, boxShadow: "0 25px 80px rgba(0,0,0,0.5)", color: "#fff" }}>
+          <div style={{ width: 42, height: 42, borderRadius: "50%", background: "#c026d3", color: "#fff", display: "grid", placeItems: "center", fontWeight: 800, marginBottom: 22 }}>OF</div>
           <div style={{ fontSize: 11, color: "#9ca3af", fontWeight: 700, letterSpacing: "1.2px", marginBottom: 8 }}>OPENFLOW · CONNECT SCOPE</div>
-          <h1 style={{ fontSize: 27, lineHeight: 1.2, color: "#111827", margin: "0 0 8px", letterSpacing: "-0.7px" }}>{bootstrapToken ? "Definir senha inicial" : "Connect Flow Studio"}</h1>
-          <p style={{ fontSize: 13, lineHeight: 1.5, color: "#6b7280", margin: "0 0 26px" }}>{bootstrapToken ? "Defina sua senha temporária para ativar o acesso privado." : "Entre para acessar seu ambiente de criação."}</p>
-          <label htmlFor="cflow-username" style={{ display: "block", fontSize: 11, fontWeight: 600, color: "#4b5563", marginBottom: 6 }}>Nome de usuário</label>
+          <h1 style={{ fontSize: 27, lineHeight: 1.2, color: "#fff", margin: "0 0 8px", letterSpacing: "-0.7px" }}>{bootstrapToken ? "Definir senha inicial" : "Connect Flow Studio"}</h1>
+          <p style={{ fontSize: 13, lineHeight: 1.5, color: "#9ca3af", margin: "0 0 26px" }}>{bootstrapToken ? "Use a senha temporária que você já definiu para ativar seu acesso privado." : "Entre para acessar seu ambiente de criação."}</p>
+          <label htmlFor="cflow-username" style={{ display: "block", fontSize: 11, fontWeight: 600, color: "#d1d5db", marginBottom: 6 }}>Nome de usuário</label>
           <input id="cflow-username" value="cflow" readOnly
-            style={{ width: "100%", background: "#f9fafb", border: "1px solid #e5e7eb", borderRadius: 9, fontSize: 13, padding: "11px 12px", outline: "none", marginBottom: 14, boxSizing: "border-box", color: "#111827" }} />
-          <label htmlFor="cflow-password" style={{ display: "block", fontSize: 11, fontWeight: 600, color: "#4b5563", marginBottom: 6 }}>{bootstrapToken ? "Nova senha temporária" : "Senha"}</label>
+            style={{ width: "100%", background: "#0e0e10", border: "1px solid #333", borderRadius: 9, fontSize: 13, padding: "11px 12px", outline: "none", marginBottom: 14, boxSizing: "border-box", color: "#fff" }} />
+          <label htmlFor="cflow-password" style={{ display: "block", fontSize: 11, fontWeight: 600, color: "#d1d5db", marginBottom: 6 }}>{bootstrapToken ? "Senha temporária" : "Senha"}</label>
           <input id="cflow-password" value={authPass} onChange={e => setAuthPass(e.target.value)} type="password" autoComplete={bootstrapToken ? "new-password" : "current-password"}
             onKeyDown={e => { if (e.key === "Enter") void (bootstrapToken ? handleBootstrapPassword() : handleAuth("login")); }}
-            style={{ width: "100%", background: "#f9fafb", border: "1px solid #e5e7eb", borderRadius: 9, fontSize: 13, padding: "11px 12px", outline: "none", marginBottom: 18, boxSizing: "border-box", color: "#111827" }} />
+            style={{ width: "100%", background: "#0e0e10", border: "1px solid #333", borderRadius: 9, fontSize: 13, padding: "11px 12px", outline: "none", marginBottom: 18, boxSizing: "border-box", color: "#fff" }} />
           <button onClick={() => void (bootstrapToken ? handleBootstrapPassword() : handleAuth("login"))} disabled={!authPass || (!!bootstrapToken && authPass.length < 12)}
-            style={{ width: "100%", padding: "12px 14px", background: "#c026d3", color: "#fff", border: "none", borderRadius: 9, fontSize: 13, fontWeight: 700, cursor: !authPass || (!!bootstrapToken && authPass.length < 12) ? "not-allowed" : "pointer", opacity: !authPass || (!!bootstrapToken && authPass.length < 12) ? 0.55 : 1 }}>
-            {bootstrapToken ? "Salvar senha e entrar" : "Entrar no Studio"}
+            style={{ width: "100%", padding: "12px 14px", background: "#fff", color: "#0a0a0b", border: "none", borderRadius: 9, fontSize: 13, fontWeight: 700, cursor: !authPass || (!!bootstrapToken && authPass.length < 12) ? "not-allowed" : "pointer", opacity: !authPass || (!!bootstrapToken && authPass.length < 12) ? 0.55 : 1 }}>
+            {bootstrapToken ? "Ativar acesso e entrar" : "Entrar no Studio"}
           </button>
           {bootstrapToken && <div style={{ marginTop: 10, fontSize: 11, color: "#9ca3af", textAlign: "center" }}>Link de uso único · senha com mínimo de 12 caracteres</div>}
         </section>
